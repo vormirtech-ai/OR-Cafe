@@ -1,0 +1,21 @@
+{
+  "name": "or-coffee-loyalty",
+  "private": true,
+  "type": "module",
+  "description": "Local-first loyalty card web app. The app itself has no dependencies; these are only for tests.",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node tests/run.mjs",
+    "test:sql": "node tests/sql/sql.test.mjs",
+    "test:browser": "node tests/browser/browser.test.mjs",
+    "test:push": "node tests/push/push.test.mjs",
+    "test:all": "node tests/run.mjs && node tests/sql/sql.test.mjs && node tests/push/push.test.mjs && node tests/browser/browser.test.mjs",
+    "sql:embed": "node tools/embed-sql.mjs",
+    "build:function": "node tools/build-function.mjs"
+  },
+  "devDependencies": {
+    "http_ece": "1.2.1",
+    "@electric-sql/pglite": "0.6.1",
+    "playwright": "1.65.2"
+  }
+}

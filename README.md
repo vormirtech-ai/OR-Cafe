@@ -1,105 +1,154 @@
-# Cafe Loyalty
+# OR coffee loyalty
 
-A free digital loyalty card for a cafe that runs entirely on **GitHub Pages**. There's no server and no monthly cost.
+A digital stamp card for OR coffee. Customers scan **one QR code** in the cafe, enter their name and mobile, allow notifications, and get a stamp card on their phone. Staff scan the card at the counter to add a stamp or give a free reward. The admin can send a notification to every customer at once.
 
-- **Customers** scan the fixed QR code on their table, sign up with name + mobile, and get a loyalty card on their phone.
-- **The cafe's database lives on the admin's phone** (in the browser's storage). That phone is also the scanner at the counter.
-- Data moves between phones by scanning QR codes at the counter.
+- **Free to run:** GitHub Pages (website) + a free Supabase project (shared database + notification sender).
+- **Works offline:** every phone keeps a local copy and catches up when the internet is back.
+- **Many staff phones:** they all share one database.
+- **No build step, no frameworks:** plain HTML/CSS/JavaScript. The files in this repository *are* the website.
+
+---
 
 ## How it works
 
 ```
-Table QR (printed once)
-   └─► customer's phone: sign up → card with QR (saved on their phone)
-
-At the counter, on the cafe phone (admin/staff):
-   1. Scan the customer's card QR → customer is found by mobile number (or added if new)
-   2. Tap "Record visit" or "Redeem reward" → saved in the cafe phone's database
-   3. The cafe phone shows an "update" QR → customer scans it → their card shows new points and badges
+ Customer's phone                      Staff phones / tablets                   Supabase (free)
+ ─────────────────                     ──────────────────────                   ──────────────────────────
+ scans the one sign-up QR              each keeps a full local copy             ll_sync: one table for all records
+ → sign-up REQUEST  ──ll_signup──►      (IndexedDB) + an outbox                  locked: only reachable through
+ → reads own card   ──ll_card────►                                                functions that check a staff PIN
+ → notifications    ──ll_subscribe─►   push changes, then pull  ◄── ll_push/ll_pull ──►
+                                        admin "Send to all"  ──────────► ll-push function ──► browser push
+                                                                          (Chrome / Android / iPhone home-screen app)
 ```
 
-| Who | Can |
-|---|---|
-| Customer | Sign up from the table QR · see their QR card, points, visits, progress to the reward, badges · save their card link |
-| Staff (staff PIN) | Scan cards · record visits · redeem rewards · find a customer by mobile · see the Wi-Fi password |
-| Admin (admin PIN) | Everything, plus: customers (edit, block, correct points, void visits), loyalty rules, badges, table QR codes, reminders and offers via WhatsApp/SMS, backup/restore, audit log |
-
-Built-in protection: one counted visit per N hours per customer; customers are matched by mobile number (no duplicates, and a customer on a new phone keeps their points); corrections are added as new history entries (nothing silently deleted); every action is in the audit log; offers only go to customers who ticked "send me offers".
+1. A customer scans the sign-up QR, enters name + mobile, and taps **Get my loyalty card**. The browser asks **"Allow notifications?"**. The card appears with empty stamps.
+2. At the counter, staff tap **Start camera** and scan the card. The first time, **Add customer & record first visit**; after that, **Record visit**. When the stamps are full, a **Redeem** button appears.
+3. The customer's card updates by itself (stamps, rewards, badges) and the phone shows a notification.
+4. The admin opens **Notifications → Send to all**: "Hello {{customer_name}}! 20% OFF today". Every subscribed phone gets it with their own first name.
 
 ---
 
-## Publish on GitHub Pages (once, about 10 minutes)
+## Set up (once, about 20 minutes)
 
-1. Create a free account at **github.com** if you don't have one.
-2. Click **New repository** → name it `cafe-loyalty` → **Public** → don't add a README → **Create repository**.
-3. Upload the files. Either:
-   - **Easiest (browser):** on the new repo page, click **uploading an existing file**, drag the **`docs` folder** from `C:\Users\user\Documents\cafe-loyalty` into the page, then click **Commit changes**.
-   - **Or with git (PowerShell, in the `cafe-loyalty` folder):**
-     ```powershell
-     git config user.name "Your Name"
-     git config user.email "you@example.com"
-     git add .
-     git commit -m "Cafe loyalty app"
-     git remote add origin https://github.com/YOUR-USERNAME/cafe-loyalty.git
-     git push -u origin main
-     ```
-4. In the repo: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder: `/docs` → Save**.
-5. After about a minute, the site is live at **`https://YOUR-USERNAME.github.io/cafe-loyalty/`**
+### 1. Publish the website (GitHub Pages)
+The site deploys from this repository by GitHub Actions on every push to `main`.
+1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**. You must change this once; the old "Deploy from a branch / docs" setting no longer applies.
+2. Push to `main` (or **Actions → Deploy to GitHub Pages → Run workflow**). The tests run first; if they pass, the site is published.
+3. The site is at **https://vormirtech-ai.github.io/lldemo/**
 
-No customer data is ever uploaded to GitHub. It only stays on the phones.
+### 2. Create the cafe on the counter phone
+Open `https://vormirtech-ai.github.io/lldemo/#/admin` on the phone or tablet that stays at the counter → **Start a new cafe** → cafe name, your name, a username, an admin PIN. Add it to the home screen.
 
-## Set up the cafe phone (admin)
+At this point everything works, but data is stored **on this device only** (the indicator at the top says so in amber).
 
-1. On the phone that stays at the counter, open `https://YOUR-USERNAME.github.io/cafe-loyalty/#/admin`.
-2. Enter the cafe name, country code (91 for India) and an **admin PIN** → **Create cafe database**.
-3. **Add it to the home screen** (Chrome: ⋮ → *Add to Home screen*; iPhone Safari: Share → *Add to Home Screen*) and always open it from there. This protects the data from being cleared automatically.
-4. **Rules & cafe:** set points per visit, the reward, Instagram and Wi-Fi. Optionally set a **staff PIN** for employees.
-5. **Badges:** "First Sip" (1 visit) and "Regular" (10 visits) are already there. Add your own.
-6. **Table QR codes:** add each table → **Print QR codes** → stick one on each table.
+### 3. Shared database (Supabase, free)
+1. Create a free project at **supabase.com**.
+2. **SQL Editor** → paste [`ll-setup.sql`](ll-setup.sql) (also under **Sharing → Copy setup SQL** in the app) → **Run**. Running it again later is safe.
+3. **Project Settings → API**: copy the **Project URL** and the **anon public** key.
+4. In the app: **Sharing** → paste both, enter your username and PIN → **Connect**. The indicator turns green: **Shared**.
 
-## Daily use
+⚠️ Never paste the **service_role** key anywhere. It stays in the Supabase dashboard.
 
-- **New customer:** scans the table QR → fills in name + mobile → shows their card at the counter.
-- **At the counter:** open the app → **Scan** → **Start camera** → scan the customer's card → **Record visit** (or **Redeem**) → the customer scans the update QR on your screen with their camera.
-- **Customer lost their phone or cleared the browser:** they sign up again from any table QR with the **same mobile number**. On the next scan their old points and visits are there.
-- **Reminders & offers:** lists customers close to a reward and lets you send an offer to everyone who agreed. Each message opens in your WhatsApp or SMS ready to send, so it's free.
+### 4. Notifications sender (Supabase Edge Function, free)
+1. Supabase → **Edge Functions → Deploy a new function → Via editor** → name it **`ll-push`**.
+2. In the app: **Sharing → Copy sender code**, paste it over the editor's code → **Deploy**.
+   (It is the file [`supabase/functions/ll-push/index.ts`](supabase/functions/ll-push/index.ts).)
+3. Open the function → **Details** → turn **off** "Verify JWT". The function checks your staff sign-in itself.
+4. Optional: **Edge Functions → Secrets** → add `PUSH_CONTACT` = `mailto:you@yourcafe.com`.
+5. In the app: **Sharing → Test sender** shows how many phones are subscribed.
 
-## 🔔 Notifications (free, no account)
+### 5. Print the sign-up QR
+**Sign-up QR → Print**. Put the same QR on every table and at the counter. Print it **after** step 3, so cards made from it are linked to the shared database (live stamps + notifications).
 
-Customers tap **"Allow notifications"** on their card and get the browser's normal "Allow" popup. After that, **their own phone** shows notifications when their card updates, i.e. when they scan the update QR after a visit:
-- points earned, e.g. "+10 points! You now have 40 points."
-- how close they are, e.g. "Only 2 more visits to your Free coffee."
-- "🎉 Your Free coffee is ready!" and new badges
-- the cafe's **current offer**
+### 6. More staff phones
+- **Staff** tab → add each person with their own username and PIN (role *staff* = counter only, *admin* = everything).
+- On the new phone: scan the **pairing QR** shown under **Sharing** → that person signs in with their own username and PIN.
 
-**Setting the offer:** admin panel → **Reminders & offers → Current offer** → write it → **Save offer**. It shows on every customer's card and arrives as a notification at their next update.
+### Your logo
+Copy your logo image to `assets/logo.png`, then in [`config/defaults.js`](config/defaults.js) set `BRAND = { logo: 'assets/logo.png' }` and push. Until then the app draws an "OR coffee" wordmark.
 
-**iPhone:** Safari only allows notifications for sites added to the Home Screen (iOS 16.4+). The card shows iPhone users the steps.
+---
 
-**What this can't do:** send a notification to a customer who isn't using the site, e.g. a "we miss you" message at home. Browsers only deliver those through Google's or Apple's push servers, which need a sending server. For those customers, use the WhatsApp/SMS buttons in **Reminders & offers**.
+## Where the data lives
 
-## ⚠️ Backups (important)
+| What | Where |
+|---|---|
+| Customers, visits, points, badges, sign-ups, settings, staff, audit log | **Supabase** (`ll_sync`), plus a full copy on every staff device (IndexedDB) |
+| Notification subscriptions, sign-in sessions, notification keys | Supabase only, in private tables (`ll_push_subs`, `ll_sessions`, `ll_secrets`); never sent to devices |
+| A customer's own card | That customer's phone (localStorage), refreshed from `ll_card` |
+| Connection details, sync position, sign-in token | Each device only; **never synced**, so turning sharing off on one phone doesn't affect the others |
 
-All customer data is stored **only on the cafe phone**. If that phone is lost, factory-reset, or the browser's site data is cleared, the data is gone.
+**Backups:** **Backup & export → Save backup file** writes one JSON file with everything. **Restore** downloads a copy of the current data first, automatically. Old backup files (from the first version) still restore. **Export for Excel** gives `customers.csv` and `points-history.csv`.
 
-- Go to **Backup → Save backup file** at least once a week, and save the file to Google Drive, email, or WhatsApp it to yourself. The app reminds you when a backup is more than 7 days old.
-- **New phone:** open `…/#/admin` on the new phone → *Moving from another phone?* → choose the backup file.
+All the settings an owner might change are in [`config/defaults.js`](config/defaults.js); loyalty rules are edited in the app (**Rules**).
 
-## Limits of a no-server setup
+---
 
-- **One cafe phone holds the database.** A second phone at the counter would have its own separate data. Use one counter phone (or tablet) for scanning.
-- **Notifications only appear when the customer's card updates** (at the counter). Reaching customers who are away still needs WhatsApp/SMS.
-- **Customer cards update when the customer scans the update QR** at the counter. If they skip it, their phone shows older points until next time, but the cafe phone always has the correct numbers.
-- The customer's card QR contains their name and mobile number so the cafe phone can add them. It's only shown on their screen at the counter.
+## Security: what is and isn't protected
+
+- The **anon key is public by design**: it's inside the website and inside the printed sign-up QR. So the database is **locked**: with only that key, someone can:
+  - submit a sign-up *request* (it becomes a customer only when staff scan the card),
+  - read **one** card, if they know its 32-character random id (only that customer's phone has it),
+  - add/remove a notification subscription for a card.
+  They **cannot** read the customer list, names, mobile numbers, settings or Wi-Fi password.
+- Everything else needs a **staff sign-in** (username + PIN, checked by the database; 10 wrong PINs lock that username for 15 minutes). Sessions last 30 days.
+- **Staff** accounts can scan, record visits and redeem. Only **admin** accounts can change settings, badges, staff or send notifications. This is checked on the device (every save) **and** in the database (every upload).
+- Points are always worked out on staff devices from the visit history. Nothing a customer's phone sends can change a balance.
+- PINs are short, so hashing alone can't make them strong. PIN hashes never leave the database to any device (except the one where that PIN was set), and the database rate-limits sign-ins.
+- **Retiring a leaked sign-up QR:** **Sign-up QR → Make a new QR**. Old prints stop accepting sign-ups.
+- **First setup:** right after running the SQL, whoever connects first becomes the cafe's admin. Connect your own device straight away.
+
+This differs from the architecture document in one deliberate way: the document allows an open table for low-sensitivity data. Customer mobile numbers are personal data, so the table is locked and reached only through functions.
+
+---
+
+## Run it on this computer
+Browsers block apps opened as files, so use the tiny built-in server:
+- Windows: double-click **`start.bat`** · Mac: double-click **`start.command`** · or `node serve.js` → http://localhost:8080
+
+Requires Node.js (nodejs.org). Camera scanning and notifications need **https** or **localhost**.
+
+---
 
 ## Project layout
 ```
-docs/                 ← everything GitHub Pages serves
-  index.html          page shell
-  app.js              screens: customer card, scanner, admin panel
-  store.js            the cafe database on the admin's phone (IndexedDB)
-  styles.css          design (light and dark mode)
-  sw.js               lets the app open without internet
-  manifest.webmanifest, icon*.png, icon.svg   home-screen app
-  vendor/             QR code generator (qrcode-generator) and reader (jsQR)
+index.html            page + boot watchdog (says which file failed if the app doesn't start)
+app.js                routes and role guard
+config/               defaults.js (every tunable default) · setup-sql.js (generated copy of the SQL)
+core/                 points (whole numbers only), dates, mobile numbers, QR, router, session, DOM helpers
+db/                   idb.js: the ONLY module that touches IndexedDB (records + outbox in one transaction)
+                      migrate.js: upgrade from the first version / old backup files
+repositories/         the only code that reads/writes records; checks sign-in/admin on every write
+services/             rules.js (pure loyalty rules) · sync.js (push-then-pull) · merge.js · cloud.js (Supabase)
+                      customerCard.js · notify.js · webpush.js · backup.js · export.js · auth.js · connect.js
+views/                screens: customer.js · staff.js · admin.js · setup.js · shell.js
+supabase/functions/ll-push/index.ts   the notification sender (generated: npm run build:function)
+ll-setup.sql          the shared database (run in Supabase)
+serve.js, start.*     local server
+tests/                unit · sql · push · browser
 ```
+
+---
+
+## Tests (78, all passing)
+
+| Suite | Command | What it proves |
+|---|---|---|
+| Unit (53) | `node tests/run.mjs` (no install) | points are whole numbers; cooldown/expiry at exact boundaries, leap day, year wrap, DST; mobile number spellings; visit/redeem/adjust/void/expire rules; merge rules converge and don't ping-pong; v1 upgrade keeps everything; CSV quoting + formula-injection guard; Web Push encryption matches the **RFC 8291 test vector byte-for-byte** and an independent library decrypts it; the SQL in the app equals `ll-setup.sql` |
+| SQL (13) | `node tests/sql/sql.test.mjs` | the real SQL on real PostgreSQL (PGlite) as the `anon` role: re-running changes nothing; anon can't touch tables; login rate-limit; staff can't push settings; upserts are retry-safe; server overrides device time; keyset paging never splits rows sharing a timestamp; PIN hashes never leave; a card shows only its own customer |
+| Push sender (4) | `node tests/push/push.test.mjs` | the real Edge Function file: refuses non-admins; creates keys once; each phone receives **its own name**, decrypted by an independent implementation; expired subscriptions removed |
+| Browser (8) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; login on a device that never had it; public sign-up arriving at the counter on its own; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
+
+Install the test tools once with `npm install` (the app itself has no dependencies). The browser tests use the installed Microsoft Edge or Chrome.
+
+**Not covered by automated tests:** real delivery through Google's/Apple's push servers to a real phone, and the camera scanner on a real phone. Check those by hand (below).
+
+### Manual checklist (on real phones)
+- [ ] Android Chrome: scan the sign-up QR → sign up → "Allow" → the card shows empty stamps.
+- [ ] Counter phone: scan that card → **Add customer & record first visit** → the customer's card shows 1 stamp within ~30 s and a notification appears.
+- [ ] **Notifications → Send to all** → the Android phone gets "Hello <name>!".
+- [ ] iPhone: open the sign-up link in Safari → **Copy my card link** → Share → **Add to Home Screen** → open it, paste the link → **Allow notifications** → send again → it arrives.
+- [ ] Turn the counter phone's Wi-Fi off → record a visit → the indicator says "Offline · 1 waiting" → Wi-Fi on → it says "Shared".
+- [ ] Second staff phone: scan the pairing QR → sign in → the same customers appear.
+- [ ] **Backup** → save → **Restore** that file → a "before-restore" copy downloads first.

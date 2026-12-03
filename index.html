@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OR coffee</title>
+  <meta name="description" content="OR coffee loyalty card">
+  <meta name="theme-color" content="#5a2d22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="OR coffee">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Pacifico&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="app" class="wrap"><p class="muted center" id="boot-msg">Loading…</p></main>
+  <noscript><p class="wrap">Please turn on JavaScript to use your loyalty card.</p></noscript>
+  <script>
+    // Boot watchdog (classic script, runs even if the app's modules fail to load).
+    // A spinner that never ends is the worst failure message, so after 6s say WHICH file is missing.
+    (function () {
+      const KEY_FILES = ['app.js', 'styles.css', 'core/router.js', 'db/idb.js', 'services/sync.js', 'views/customer.js', 'vendor/qrcode.js'];
+      const msg = (html) => { const el = document.getElementById('app'); if (el && !window.__booted) el.innerHTML = '<div class="card"><h2>The app didn\'t start</h2>' + html + '<p><button onclick="location.reload()">Reload</button></p></div>'; };
+      if (location.protocol === 'file:') {
+        setTimeout(() => msg('<p>This page was opened as a file. Browsers block apps opened that way. Double-click <b>start.bat</b> (Windows) or <b>start.command</b> (Mac) instead, or use the GitHub Pages address.</p>'), 50);
+        return;
+      }
+      setTimeout(async () => {
+        if (window.__booted) return;
+        const missing = [];
+        for (const f of KEY_FILES) { try { const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) missing.push(f + ' (' + r.status + ')'); } catch (e) { missing.push(f + ' (no answer)'); } }
+        if (window.__booted) return;
+        msg(missing.length ? '<p>These files could not be loaded:</p><ul><li>' + missing.join('</li><li>') + '</li></ul><p>If you just published, wait a minute and reload.</p>' : '<p>Still starting… if this stays, reload the page.</p>');
+      }, 6000);
+      setTimeout(() => { if (!window.__booted) msg('<p>Start-up is stuck. Close other tabs of this app (an old version can block the database upgrade), then reload.</p>'); }, 25000);
+    })();
+  </script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/jsQR.js" defer></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
