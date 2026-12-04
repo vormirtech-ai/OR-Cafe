@@ -6,6 +6,7 @@ import { onLeave } from '../core/router.js';
 import { onStatus } from '../services/sync.js';
 import { fmtTime } from '../core/dom.js';
 import { BRAND } from '../config/defaults.js';
+import { getConnection } from '../repositories/device.js';
 
 export const appEl = () => document.getElementById('app');
 
@@ -21,7 +22,19 @@ export function shell(inner, { title = 'OR coffee', wide = false, staff = false,
       <a class="brand" href="${staff ? '#/admin' : '#/'}">${logoHtml('logo-sm')}<span>${esc(title)}</span></a>
       <div class="row">${staff ? '<a class="sync-pill" id="sync-pill" href="#/admin/setup" title="Sharing status: tap for setup"></a>' : ''}${right}</div>
     </header>${inner}`;
-  if (staff) onLeave(onStatus(paintPill));
+  if (staff) {
+    onLeave(onStatus(paintPill));
+    warnSeparateCafe();
+  }
+}
+
+// A device holding its own separate cafe is never joined to the shared one silently: say so plainly.
+async function warnSeparateCafe() {
+  const conn = await getConnection();
+  if (!conn?.builtIn || conn.enabled || location.hash.startsWith('#/admin/setup')) return;
+  const top = $('.topbar');
+  if (!top || $('#separate-cafe')) return;
+  top.insertAdjacentHTML('afterend', `<div class="notice warn no-print" id="separate-cafe">This device has its <b>own separate cafe</b> and is not using your shared database, so it shows different customers. <a href="#/admin/setup">Open Sharing → Connect</a> to switch this device to the shared cafe (its own data is backed up first).</div>`);
 }
 
 function paintPill(s) {

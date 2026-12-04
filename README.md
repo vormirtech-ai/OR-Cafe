@@ -48,6 +48,9 @@ At this point everything works, but data is stored **on this device only** (the 
 3. **Project Settings → API**: copy the **Project URL** and the **anon public** key.
 4. In the app: **Sharing** → paste both, enter your username and PIN → **Connect**. The indicator turns green: **Shared**.
 
+5. **Build the connection into the site** so every phone and PC opens the staff panel already connected: in [`config/defaults.js`](config/defaults.js) set
+   `SHARED_DB = { url: 'https://xxxx.supabase.co', key: '<anon public key>' }` and push. Any new device then shows **Staff sign in** straight away. A device that already made its *own separate* cafe shows a warning instead, and joins through **Sharing → Connect** (its own data is backed up first).
+
 ⚠️ Never paste the **service_role** key anywhere. It stays in the Supabase dashboard.
 
 ### 4. Notifications sender (Supabase Edge Function, free)
@@ -131,14 +134,14 @@ tests/                unit · sql · push · browser
 
 ---
 
-## Tests (78, all passing)
+## Tests (80, all passing)
 
 | Suite | Command | What it proves |
 |---|---|---|
 | Unit (53) | `node tests/run.mjs` (no install) | points are whole numbers; cooldown/expiry at exact boundaries, leap day, year wrap, DST; mobile number spellings; visit/redeem/adjust/void/expire rules; merge rules converge and don't ping-pong; v1 upgrade keeps everything; CSV quoting + formula-injection guard; Web Push encryption matches the **RFC 8291 test vector byte-for-byte** and an independent library decrypts it; the SQL in the app equals `ll-setup.sql` |
 | SQL (13) | `node tests/sql/sql.test.mjs` | the real SQL on real PostgreSQL (PGlite) as the `anon` role: re-running changes nothing; anon can't touch tables; login rate-limit; staff can't push settings; upserts are retry-safe; server overrides device time; keyset paging never splits rows sharing a timestamp; PIN hashes never leave; a card shows only its own customer |
 | Push sender (4) | `node tests/push/push.test.mjs` | the real Edge Function file: refuses non-admins; creates keys once; each phone receives **its own name**, decrypted by an independent implementation; expired subscriptions removed |
-| Browser (8) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; login on a device that never had it; public sign-up arriving at the counter on its own; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
+| Browser (10) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; a brand-new PC just signs in when the database is built into the site; a device with its own separate cafe is never merged silently; login on a device that never had it; public sign-up arriving at the counter on its own; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
 
 Install the test tools once with `npm install` (the app itself has no dependencies). The browser tests use the installed Microsoft Edge or Chrome.
 

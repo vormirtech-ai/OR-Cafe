@@ -4,8 +4,20 @@
 // and a device with a bad key would push that key everywhere.
 
 import * as db from '../db/idb.js';
+import { SHARED_DB } from '../config/defaults.js';
 
-export const getConnection = () => db.deviceGet('connection');           // { url, key, enabled }
+// { url, key, enabled }. A device that never chose uses the built-in shared database:
+//  - with no cafe data of its own, it is connected straight away (sign in and the data arrives);
+//  - if it already holds its own separate cafe, it is NOT switched on silently, because that would
+//    upload its records into the shared cafe. Sharing setup then asks, backs up, and replaces.
+export async function getConnection() {
+  const chosen = await db.deviceGet('connection');
+  if (chosen || !SHARED_DB.url || !SHARED_DB.key) return chosen;
+  const hasOwnCafe = (await db.counts()).staff > 0;
+  const builtIn = { url: SHARED_DB.url, key: SHARED_DB.key, enabled: !hasOwnCafe, builtIn: true };
+  if (!hasOwnCafe) await db.deviceSet('connection', builtIn);
+  return builtIn;
+}
 export const setConnection = (c) => db.deviceSet('connection', c);
 export const getCursor = () => db.deviceGet('cursor');                   // { ts, kind, ref }
 export const setCursor = (c) => db.deviceSet('cursor', c);

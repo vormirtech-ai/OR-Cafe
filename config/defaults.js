@@ -12,6 +12,12 @@ export const APP = {
 // Empty = the built-in "OR coffee" wordmark.
 export const BRAND = { logo: '' };
 
+// The cafe's shared database, built into the site so EVERY device (any phone, any PC) opens the
+// staff panel already connected: just sign in. Both values are public by design (the anon key is
+// also printed inside the sign-up QR); the database itself is locked behind staff PINs.
+// Empty = each device connects by hand under Sharing.
+export const SHARED_DB = { url: '', key: '' };
+
 export const LOYALTY_DEFAULTS = {
   cafe_name: 'Our Cafe',
   country_code: '91',

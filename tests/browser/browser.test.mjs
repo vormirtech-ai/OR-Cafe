@@ -24,8 +24,16 @@ if (!browser) { console.log('No Edge/Chrome found. Run: npx playwright install c
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function device(name) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+// builtInDb: serve the site with SHARED_DB set to this database, as a configured deployment would.
+async function device(name, { builtInDb } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  if (builtInDb) {
+    await ctx.route('**/config/defaults.js', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).replace("SHARED_DB = { url: '', key: '' }", `SHARED_DB = { url: '${builtInDb}', key: '${TEST_KEY}' }`);
+      await route.fulfill({ response: res, body });
+    });
+  }
   const page = await ctx.newPage();
   page.on('dialog', (d) => d.accept());
   page.on('pageerror', (e) => console.log(`  [${name} page error] ${e.message}`));
@@ -91,6 +99,53 @@ const tests = {
     assert.ok(shown.includes('Night Owl'), `B's badge screen shows: ${JSON.stringify(shown)}`);
     assert.match(await B.page.locator('#sync-pill').innerText(), /Shared/);
     await A.ctx.close(); await B.ctx.close();
+  },
+
+  async 'with the database built into the site, ANY new device (phone or PC) just signs in and is shared'(db) {
+    const A = await device('counter phone');
+    await createCafe(A.page);
+    await connect(A.page, db.url);
+    const card = await makeCardQr(A.page, 'd'.repeat(32), 'Kiran', '9811111111');
+    await scan(A.page, card);
+    await A.page.click('#add-visit');
+    await A.page.waitForSelector('.result.ok');
+    await sync(A.page);
+
+    const PC = await device('PC', { builtInDb: db.url });           // never set up, nothing typed
+    assert.match(await text(PC.page), /Staff sign in/, 'goes straight to sign-in, not "Start a new cafe"');
+    await PC.page.fill('#login [name=username]', 'owner');
+    await PC.page.fill('#login [name=pin]', PIN);
+    await PC.page.click('#login button[type=submit]');
+    await PC.page.waitForSelector('.tabs');
+    await sync(PC.page);
+    assert.match(await PC.page.locator('#sync-pill').innerText(), /Shared/);
+    assert.equal((await customer(PC.page, '+919811111111')).visits, 1, 'the counter phone\'s customer is on the PC');
+    await A.ctx.close(); await PC.ctx.close();
+  },
+
+  async 'a device that already has its own separate cafe is never merged silently'(db) {
+    const A = await device('A');
+    await createCafe(A.page);
+    await connect(A.page, db.url);
+    const C = await device('C');                                     // no built-in DB yet: creates its own cafe
+    await createCafe(C.page);
+    const own = await C.page.evaluate(async () => (await (await import('./repositories/staff.js')).allStaff()).length);
+    assert.equal(own, 1);
+    // Now the site gets the built-in database (next deploy) and C reloads:
+    await C.ctx.route('**/config/defaults.js', async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replace("SHARED_DB = { url: '', key: '' }", `SHARED_DB = { url: '${db.url}', key: '${TEST_KEY}' }`) });
+    });
+    await C.page.reload();                                           // still signed in to its own cafe
+    await C.page.waitForFunction(() => window.__booted);
+    await go(C.page, '#/admin/scan');
+    await C.page.waitForSelector('#separate-cafe');
+    assert.match(await C.page.locator('#sync-pill').innerText(), /This device only/);
+    const pushed = (await db.pg.query(`select count(*)::int n from ll_sync where kind = 'staff'`)).rows[0].n;
+    assert.equal(pushed, 1, "C's separate cafe was not uploaded into the shared one");
+    await go(C.page, '#/admin/setup');
+    assert.equal(await C.page.inputValue('#conn [name=url]'), db.url, 'Sharing is pre-filled so joining is one step');
+    await A.ctx.close(); await C.ctx.close();
   },
 
   async 'public sign-up reaches the staff side on its own; first scan makes a member; card shows live stamps'(db) {
