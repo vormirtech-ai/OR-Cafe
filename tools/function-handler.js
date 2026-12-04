@@ -19,7 +19,9 @@ async function rest(path, init = {}) {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) },
   });
   if (!res.ok) throw new Error(`database ${res.status}: ${await res.text()}`);
-  return res.status === 204 ? null : res.json();
+  // Supabase answers inserts and deletes with an EMPTY body (201/204), so never assume JSON.
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
 
 async function sha256Hex(text) {

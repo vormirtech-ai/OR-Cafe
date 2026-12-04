@@ -59,7 +59,8 @@ const restSrv = http.createServer(async (req, res) => {
   if (table === 'll_sessions') return send(200, db.sessions.filter((s) => `eq.${s.token_hash}` === u.searchParams.get('token_hash')).map((s) => ({ username: s.username })));
   if (table === 'll_sync' && u.searchParams.get('kind') === 'eq.staff') { const p = db.staff[u.searchParams.get('ref').slice(3)]; return send(200, p ? [{ payload: p }] : []); }
   if (table === 'll_secrets' && req.method === 'GET') return send(200, db.secrets);
-  if (table === 'll_secrets' && req.method === 'POST') { for (const r of JSON.parse(body)) if (!db.secrets.some((s) => s.key === r.key)) db.secrets.push(r); return send(201, []); }
+  // Like real PostgREST without "Prefer: return=representation": 201 with an EMPTY body.
+  if (table === 'll_secrets' && req.method === 'POST') { for (const r of JSON.parse(body)) if (!db.secrets.some((s) => s.key === r.key)) db.secrets.push(r); res.writeHead(201); return res.end(); }
   if (table === 'll_push_subs' && req.method === 'GET') return send(200, db.subs);
   if (table === 'll_push_subs' && req.method === 'DELETE') { const ep = decodeURIComponent(u.search.split('endpoint=eq.')[1]); db.subs = db.subs.filter((s) => s.endpoint !== ep); return send(204); }
   if (table === 'll_sync') return send(200, db.sync);
