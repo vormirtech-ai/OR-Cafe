@@ -52,7 +52,7 @@ async function cycle() {
 
   // ---- PUSH ----
   for (;;) {
-    const batch = (await db.outboxPeek(SYNC.pushBatch)).filter((b) => tok.role === 'admin' || STAFF_KINDS.has(b.row.kind));
+    const batch = bySize((await db.outboxPeek(SYNC.pushBatch)).filter((b) => tok.role === 'admin' || STAFF_KINDS.has(b.row.kind)));
     if (!batch.length) break;
     const r = await cloud.rpc(conn, 'll_push', { p_token: tok.token, p_rows: batch.map((b) => b.row) });
     if (!r.ok) return failed(r.error);
@@ -81,6 +81,20 @@ async function cycle() {
     if (rows.length < SYNC.pageSize) break;
   }
   return publish({ mode: 'shared', lastSyncAt: new Date().toISOString(), message: null });
+}
+
+// Posters are large: keep each upload under ~900 KB (at least one row, however big), so a few
+// images queued together never exceed the database's request size limit.
+export function bySize(batch, maxBytes = SYNC.pushMaxBytes) {
+  const out = [];
+  let size = 0;
+  for (const b of batch) {
+    const n = JSON.stringify(b.row).length;
+    if (out.length && size + n > maxBytes) break;
+    out.push(b);
+    size += n;
+  }
+  return out;
 }
 
 async function failed(error) {

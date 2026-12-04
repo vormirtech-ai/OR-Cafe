@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { SETUP_SQL } from '../../config/setup-sql.js';
 import { csvCell, toCsv } from '../../services/export.js';
-import { changeLines } from '../../services/notify.js';
+import { changeLines, newOffers } from '../../services/notify.js';
+import { bySize } from '../../services/sync.js';
 
 const root = path.join(import.meta.dirname, '..', '..');
 
@@ -41,6 +42,18 @@ export const tests = {
     const csv = toCsv(['Name'], [['प्रिया']]);
     assert.ok(csv.startsWith('﻿'));
     assert.ok(csv.endsWith('\r\n'));
+  },
+  'uploads are split by size so posters never exceed the request limit; one huge row still goes alone'() {
+    const row = (n) => ({ row: { kind: 'offers', ref: 'x', payload: { image: 'A'.repeat(n) } } });
+    assert.equal(bySize([row(400_000), row(400_000), row(400_000)], 900_000).length, 2);
+    assert.equal(bySize([row(2_000_000), row(10)], 900_000).length, 1, 'never an empty batch (no stuck queue)');
+    assert.equal(bySize(Array.from({ length: 50 }, () => row(100)), 900_000).length, 50);
+  },
+  'new offers are detected once, by id'() {
+    const before = { offers: [{ id: 'a', title: 'Old' }] };
+    assert.deepEqual(newOffers(before, { offers: [{ id: 'a' }, { id: 'b', title: 'Combo' }] }).map((o) => o.id), ['b']);
+    assert.deepEqual(newOffers(before, before), []);
+    assert.deepEqual(newOffers({}, { offers: [{ id: 'c' }] }).map((o) => o.id), ['c']);
   },
   'card change notifications say what changed, once'() {
     const cafe = { n: 'OR coffee', pv: 10, rt: 30, rn: 'Free coffee' };

@@ -144,6 +144,29 @@ const tests = {
     assert.equal(JSON.stringify(card).includes('secret'), false);
     assert.equal(JSON.stringify(card).includes('1111111111'), false, 'no other customer data');
   },
+  async 'offers: only admins post them; cards list active, unexpired ones; image fetched separately'(pg) {
+    await call(pg, 'll_found', { p_rows: [admin, settings, { kind: 'staff', ref: 'sam', payload: { id: 'sam', username: 'sam', name: 'Sam', role: 'staff', salt: 's2', pinHash: hash('s2', '1111') } }] });
+    const sam = await call(pg, 'll_login', { p_username: 'sam', p_pin: '1111' });
+    await assert.rejects(call(pg, 'll_push', { p_token: sam.token, p_rows: [{ kind: 'offers', ref: 'o0', payload: { title: 'x' } }] }), /ll_forbidden/);
+    const { token } = await call(pg, 'll_login', { p_username: 'owner', p_pin: '4826' });
+    const img = 'data:image/jpeg;base64,' + 'A'.repeat(200000);
+    await call(pg, 'll_push', { p_token: token, p_rows: [
+      { kind: 'offers', ref: 'o1', payload: { id: 'o1', title: 'Combo', text: 'Coffee + cookie', image: img, active: true } },
+      { kind: 'offers', ref: 'o2', payload: { id: 'o2', title: 'Hidden', active: false } },
+      { kind: 'offers', ref: 'o3', payload: { id: 'o3', title: 'Expired', active: true, until: '2020-01-01' } },
+      { kind: 'offers', ref: 'o4', payload: { id: 'o4', title: 'Bad date', active: true, until: '2026-02-31x' } },
+      { kind: 'offers', ref: 'o5', payload: { id: 'o5', title: 'Odd date', active: true, until: '2099-02-31' } },
+    ] });
+    const card = await call(pg, 'll_card', { p_card_id: CARD });
+    assert.deepEqual(card.offers.map((o) => o.title).sort(), ['Bad date', 'Combo', 'Odd date'], 'inactive and expired are hidden; odd dates never break the card');
+    const combo = card.offers.find((o) => o.id === 'o1');
+    assert.equal(combo.img, true);
+    assert.equal(JSON.stringify(card).includes('AAAA'), false, 'the card list never carries the image itself');
+    assert.equal((await call(pg, 'll_offer_image', { p_id: 'o1' })).image, img);
+    assert.equal((await call(pg, 'll_offer_image', { p_id: 'o2' })).error, 'invalid', 'inactive offer images are not served');
+    await pg.exec('set role anon');
+    try { await assert.rejects(pg.query('select ll_offers_now()'), /permission denied/); } finally { await pg.exec('reset role'); }
+  },
   async 'push subscriptions: stored, replaced, removed; junk refused'(pg) {
     const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'BP', auth: 'au' } };
     assert.equal((await call(pg, 'll_subscribe', { p_card_id: CARD, p_sub: sub })).ok, true);

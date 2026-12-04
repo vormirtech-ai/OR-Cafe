@@ -6,7 +6,7 @@
 // v1 = the first release: one object { settings, auth, customers{mobile:…}, visits[], ledger[],
 //      badges[], unlocked{mobile:{badgeId:at}}, tables[], campaigns[], audit[], lastBackupAt }
 export function migrateV1State(state) {
-  const records = { customers: [], visits: [], ledger: [], badges: [], unlocks: [], tables: [], settings: [], staff: [], signups: [], audit: [] };
+  const records = { customers: [], visits: [], ledger: [], badges: [], unlocks: [], tables: [], settings: [], staff: [], signups: [], audit: [], offers: [] };
   if (!state || typeof state !== 'object') return { records, device: {} };
 
   records.settings.push({ id: 'main', ...(state.settings || {}) });
@@ -39,7 +39,7 @@ export function readBackup(json) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   if (data?.format === 'cafe-loyalty-backup' && data.stores) {
     const stores = {};
-    for (const k of ['customers', 'visits', 'ledger', 'badges', 'unlocks', 'tables', 'settings', 'staff', 'signups', 'audit']) stores[k] = Array.isArray(data.stores[k]) ? data.stores[k] : [];
+    for (const k of ['customers', 'visits', 'ledger', 'badges', 'unlocks', 'tables', 'settings', 'staff', 'signups', 'audit', 'offers']) stores[k] = Array.isArray(data.stores[k]) ? data.stores[k] : [];
     return { stores, version: data.version };
   }
   if (data?.version === 1 && data.customers && data.auth) return { stores: migrateV1State(data).records, version: 1 };

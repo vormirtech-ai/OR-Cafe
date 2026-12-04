@@ -1,7 +1,7 @@
 // views/customer.js: screens on a CUSTOMER's phone: join (from the one sign-up QR), the stamp card,
 // restore-from-link, and the "update" QR fallback. No sign-in; nothing here touches the cafe database.
 
-import { esc, $, onSubmit, toast, fmtDateTime } from '../core/dom.js';
+import { esc, $, onSubmit, toast, fmtDateTime, fmtDate } from '../core/dom.js';
 import { go, onLeave, baseUrl } from '../core/router.js';
 import { decodeJson, encodeJson } from '../core/b64.js';
 import { qrSvg, cardQrText } from '../core/qr.js';
@@ -81,7 +81,9 @@ export async function card() {
     if (document.hidden || !getMyCard()?.conn) return;
     const { before, after, ok } = await cc.refreshCard();
     if (!ok) return;
-    if (JSON.stringify(before) !== JSON.stringify(after)) { announceChanges(before, after); paint(after); }
+    // The server's timestamp changes on every refresh; repaint only when something visible changed.
+    const sig = (x) => JSON.stringify({ ...x, at: null, seenOffers: null });
+    if (sig(before) !== sig(after)) { announceChanges(before, after); paint(after); }
   };
   refresh();
   const t = setInterval(refresh, cc.refreshEveryMs);
@@ -99,6 +101,7 @@ function paint(c, isNew = false) {
   const pending = c.status === 'pending' || (c.status === 'local' && !c.v);
   shell(`
     ${isNew ? `<div class="notice ok">Welcome, ${esc(c.n)}! Show this card at the counter. Your first visit gives you your first stamp.</div>` : ''}
+    ${unseenOffers(c).length ? `<a class="new-offer-banner" href="#" id="to-offers">🎁 ${unseenOffers(c).length === 1 ? 'New offer' : `${unseenOffers(c).length} new offers`} for you! <span>See below ↓</span></a>` : ''}
     <section class="stampcard" aria-label="Loyalty card">
       <div class="sc-head">${logoHtml('logo-card')}<span class="sc-name">${esc(c.n)}</span><span class="sc-no">${cardNumber(c.i)}</span></div>
       <div class="sc-stamps" style="--cols:${total > 8 ? 4 : total > 4 ? 4 : total}">
@@ -109,6 +112,7 @@ function paint(c, isNew = false) {
       <div class="sc-qr"><div class="qr-box">${qrSvg(cardQrText(c))}</div><small>Show this at the counter</small></div>
     </section>
     <p class="center small muted">${c.status === 'blocked' ? '<b>This card is paused. Please speak to staff.</b>' : pending ? 'Show this card at the counter to activate it.' : c.at ? `Updated ${fmtDateTime(c.at)}` : ''}${c.signupError ? `<br>${esc(c.signupError)}` : ''}</p>
+    ${offersHtml(c)}
     ${cafe.of ? `<section class="card offer"><h2>🎁 Today's offer</h2><p>${esc(cafe.of)}</p></section>` : ''}
     <section class="card" id="notify-box"></section>
     ${c.b?.length ? `<section class="card"><h2>Badges</h2><div class="badges">${c.b.map(([icon, name]) => `<div class="badge"><div class="icon">${/\.(png|svg|jpe?g|webp)$/i.test(icon) ? `<img src="${esc(icon)}" alt="">` : esc(icon)}</div><b class="small">${esc(name)}</b></div>`).join('')}</div></section>` : ''}
@@ -126,7 +130,37 @@ function paint(c, isNew = false) {
     catch { prompt('Copy your card link:', link); }
   };
   $('#share-link')?.addEventListener('click', () => navigator.share({ title: 'My loyalty card', url: link }).catch(() => {}));
+  $('#to-offers')?.addEventListener('click', (e) => { e.preventDefault(); $('#offers')?.scrollIntoView({ behavior: 'smooth' }); });
   paintNotify(c);
+  paintOfferImages(c);
+}
+
+// ---------- offers & posters ----------
+const unseenOffers = (c) => (c.offers || []).filter((o) => !(c.seenOffers || []).includes(`${o.id}:${o.v}`));
+
+function offersHtml(c) {
+  if (!c.offers?.length) return '';
+  const unseen = new Set(unseenOffers(c).map((o) => o.id));
+  return `<section class="offers" id="offers"><h2>🎁 Offers</h2>${c.offers.map((o) => `
+    <article class="offer-card">
+      ${o.img ? `<div class="poster" data-poster="${esc(o.id)}"><span class="small muted">Loading poster…</span></div>` : ''}
+      <div class="offer-body">
+        <h3>${esc(o.title)} ${unseen.has(o.id) ? '<span class="new-tag">NEW</span>' : ''}</h3>
+        ${o.text ? `<p>${esc(o.text)}</p>` : ''}
+        ${o.until ? `<p class="small muted">Valid until ${fmtDate(o.until + 'T12:00:00')}</p>` : ''}
+      </div>
+    </article>`).join('')}</section>`;
+}
+
+async function paintOfferImages(c) {
+  if (!c.offers?.some((o) => o.img)) { if (c.offers?.length) setTimeout(cc.markOffersSeen, 4000); return; }
+  const images = await cc.offerImages(c);
+  for (const [id, src] of Object.entries(images)) {
+    const box = document.querySelector(`[data-poster="${CSS.escape(id)}"]`);
+    if (box) box.innerHTML = `<img src="${src}" alt="Offer poster" loading="lazy">`;
+  }
+  for (const box of document.querySelectorAll('[data-poster] .muted')) box.closest('.poster').remove(); // no image available
+  setTimeout(cc.markOffersSeen, 4000); // shown once as NEW, then it's just an offer
 }
 
 function paintNotify(c) {

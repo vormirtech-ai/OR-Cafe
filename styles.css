@@ -156,3 +156,22 @@ pre.sql { max-height: 280px; overflow: auto; font-size: .72rem; background: var(
   .print-only h1 { font-size: 2.6rem; }
   .qr-print { width: 11cm; }
 }
+
+/* ---- offers & posters ---- */
+.new-offer-banner { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--brand); color: var(--brand-ink); text-decoration: none; font-weight: 700; padding: 12px 16px; border-radius: 14px; margin-bottom: 12px; animation: pop .5s ease; }
+.new-offer-banner span { font-weight: 500; font-size: .85rem; opacity: .85; }
+@keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+.offers { margin: 16px 0; }
+.offers > h2 { margin-left: 2px; }
+.offer-card { background: var(--surface); border: 1px solid var(--caramel); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); margin-bottom: 14px; }
+.offer-card .poster { background: var(--surface-2); min-height: 120px; display: grid; place-items: center; }
+.offer-card .poster img { display: block; width: 100%; height: auto; }
+.offer-body { padding: 12px 16px 14px; }
+.offer-body h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.offer-body p { margin: 0 0 4px; }
+.new-tag { display: inline-block; background: var(--err); color: #fff; font-size: .68rem; font-weight: 800; letter-spacing: .06em; padding: 2px 7px; border-radius: 99px; vertical-align: middle; }
+.poster-preview { display: block; width: 100%; max-height: 320px; object-fit: contain; margin-top: 8px; border-radius: 12px; background: var(--surface-2); }
+.offer-row { display: grid; grid-template-columns: 88px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.offer-row:last-child { border-bottom: 0; }
+.offer-row img, .offer-row .no-img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; font-size: 2rem; }
+.pill.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }

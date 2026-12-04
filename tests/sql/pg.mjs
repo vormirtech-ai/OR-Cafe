@@ -43,4 +43,5 @@ export const SIGNATURES = {
   ll_card: { p_card_id: 'text' },
   ll_subscribe: { p_card_id: 'text', p_sub: 'jsonb' },
   ll_unsubscribe: { p_endpoint: 'text' },
+  ll_offer_image: { p_id: 'text' },
 };

@@ -3,7 +3,7 @@
 
 export const APP = {
   dbName: 'cafe-loyalty',
-  dbVersion: 2,                 // v1 = the single-object store of the first release
+  dbVersion: 3,                 // v1 = single-object store of the first release; v3 adds offers
   backupFormat: 'cafe-loyalty-backup',
   backupVersion: 2,
 };
@@ -47,10 +47,14 @@ export const SYNC = {
   startupTimeoutMs: 12000,
   pageSize: 500,
   pushBatch: 200,
+  pushMaxBytes: 900_000,
   overlapMs: 2000,              // re-read the last 2s each cycle: rows committed late still arrive
   writeDebounceMs: 1200,
 };
 
 export const CARD_REFRESH_SECONDS = 30;
+
+// Offer posters: resized and compressed on the admin's phone before upload.
+export const POSTER = { maxWidth: 1080, maxBytes: 350_000, maxActive: 6 };
 export const BACKUP_REMINDER_DAYS = 7;
 export const LOCAL_PIN_ATTEMPTS = 5;

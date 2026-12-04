@@ -146,7 +146,7 @@ declare
   n int;
 begin
   if exists (select 1 from jsonb_array_elements(p_rows) e
-              where e->>'kind' not in ('customers','visits','ledger','badges','unlocks','tables','settings','staff','signups','audit')
+              where e->>'kind' not in ('customers','visits','ledger','badges','unlocks','tables','settings','staff','signups','audit','offers')
                  or (r <> 'admin' and e->>'kind' not in ('customers','visits','ledger','unlocks','signups','audit'))) then
     raise exception 'll_forbidden';
   end if;
@@ -210,6 +210,32 @@ begin
 end;
 $$;
 
+-- Offers/posters customers can see right now: active, not past their end date, newest first.
+-- Only the list goes in ll_card (small); each poster image is fetched once by ll_offer_image and
+-- cached on the phone, keyed by "v" (changes when the offer is edited).
+create or replace function ll_offers_now() returns jsonb
+language sql security definer set search_path = public, extensions, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', o.ref, 'title', o.payload->>'title', 'text', o.payload->>'text', 'until', o.payload->>'until',
+           'img', (o.payload->>'image') is not null, 'v', floor(extract(epoch from o.updated_at))::bigint)
+         order by o.updated_at desc), '[]'::jsonb)
+    from (select ref, payload, updated_at from ll_sync
+           where kind = 'offers' and not deleted and coalesce((payload->>'active')::boolean, true)
+             -- end date compared as 'YYYY-MM-DD' text: a malformed date can never raise an error and break every card
+             and case when payload->>'until' ~ '^\d{4}-\d{2}-\d{2}$'
+                      then payload->>'until' >= to_char(now() at time zone 'Asia/Kolkata', 'YYYY-MM-DD')
+                      else true end
+           order by updated_at desc limit 6) o;
+$$;
+
+create or replace function ll_offer_image(p_id text) returns jsonb
+language sql security definer set search_path = public, extensions, pg_temp as $$
+  select coalesce(
+    (select jsonb_build_object('image', payload->>'image') from ll_sync
+      where kind = 'offers' and ref = p_id and not deleted and coalesce((payload->>'active')::boolean, true)),
+    jsonb_build_object('error', 'invalid'));
+$$;
+
 -- A card id is 32 random hex characters; knowing it is what lets a phone read that one card.
 create or replace function ll_card(p_card_id text) returns jsonb
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
@@ -223,7 +249,7 @@ begin
   select payload into c from ll_sync where kind = 'customers' and not deleted and payload->'ids' ? p_card_id limit 1;
   if c is null then
     return jsonb_build_object('status', case when exists (select 1 from ll_sync where kind = 'signups' and ref = p_card_id) then 'pending' else 'unknown' end,
-                              's', pub, 'vapid', (select value from ll_secrets where key = 'vapid_public'));
+                              's', pub, 'offers', ll_offers_now(), 'vapid', (select value from ll_secrets where key = 'vapid_public'));
   end if;
   mb := c->>'mobile';
   select coalesce(sum((payload->>'delta')::bigint), 0) into pts from ll_sync
@@ -235,7 +261,7 @@ begin
    where u.kind = 'unlocks' and not u.deleted and u.payload->>'mobile' = mb;
   return jsonb_build_object('status', case when c->>'status' = 'blocked' then 'blocked' else 'active' end,
                             'n', c->>'name', 'p', pts, 'v', vis, 'b', badges, 'at', now(), 's', pub,
-                            'vapid', (select value from ll_secrets where key = 'vapid_public'));
+                            'offers', ll_offers_now(), 'vapid', (select value from ll_secrets where key = 'vapid_public'));
 end;
 $$;
 
@@ -260,10 +286,11 @@ $$;
 
 -- ---------- access ----------
 revoke all on function ll_role(text) from public, anon;
+revoke all on function ll_offers_now() from public, anon;
 grant usage on schema public to anon;
 grant execute on function ll_status(), ll_login(text, text), ll_found(jsonb), ll_push(text, jsonb),
   ll_pull(text, timestamptz, text, text, int), ll_signup(jsonb, text), ll_card(text),
-  ll_subscribe(text, jsonb), ll_unsubscribe(text) to anon;
+  ll_subscribe(text, jsonb), ll_unsubscribe(text), ll_offer_image(text) to anon;
 
 -- PostgREST caches the schema; without this the app is told the functions don't exist.
 notify pgrst, 'reload schema';

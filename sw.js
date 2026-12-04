@@ -1,12 +1,12 @@
 // sw.js: opens the app without internet, shows push notifications, opens the card when one is tapped.
 // Network first, so a new version on GitHub Pages appears on the next load; cache when offline.
-const CACHE = 'or-loyalty-v4';
+const CACHE = 'or-loyalty-v5';
 const FILES = [
   './', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest',
   'config/defaults.js', 'config/setup-sql.js',
-  'core/b64.js', 'core/crypto.js', 'core/dates.js', 'core/device.js', 'core/dom.js', 'core/mobile.js', 'core/points.js', 'core/qr.js', 'core/router.js', 'core/session.js',
+  'core/b64.js', 'core/crypto.js', 'core/dates.js', 'core/device.js', 'core/dom.js', 'core/image.js', 'core/mobile.js', 'core/points.js', 'core/qr.js', 'core/router.js', 'core/session.js',
   'db/idb.js', 'db/migrate.js',
-  'repositories/audit.js', 'repositories/catalog.js', 'repositories/device.js', 'repositories/loyalty.js', 'repositories/myCard.js', 'repositories/settings.js', 'repositories/staff.js',
+  'repositories/audit.js', 'repositories/catalog.js', 'repositories/device.js', 'repositories/loyalty.js', 'repositories/myCard.js', 'repositories/offers.js', 'repositories/settings.js', 'repositories/staff.js',
   'services/auth.js', 'services/backup.js', 'services/cloud.js', 'services/connect.js', 'services/customerCard.js', 'services/export.js', 'services/loyalty.js', 'services/merge.js', 'services/notify.js', 'services/rules.js', 'services/sync.js',
   'views/admin.js', 'views/customer.js', 'views/setup.js', 'views/shell.js', 'views/staff.js',
   'vendor/qrcode.js', 'vendor/jsQR.js', 'assets/icon.svg', 'assets/icon-192.png', 'assets/icon-512.png',

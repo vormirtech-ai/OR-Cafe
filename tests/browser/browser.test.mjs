@@ -188,6 +188,57 @@ const tests = {
     await A.ctx.close(); await P.ctx.close();
   },
 
+  async 'admin uploads a poster; the customer card shows it marked NEW with a banner'(db) {
+    const A = await device('A');
+    await createCafe(A.page);
+    await connect(A.page, db.url);
+    // A customer card linked to the shared database
+    const joinUrl = await A.page.evaluate(async () => {
+      const s = await (await import('./repositories/settings.js')).getSettings();
+      const conn = await (await import('./repositories/device.js')).getConnection();
+      return location.origin + location.pathname + '#/join/' + (await import('./core/b64.js')).encodeJson({ cafe: { n: s.cafe_name }, conn: { u: conn.url, k: conn.key, st: s.signup_token } });
+    });
+    const P = await device('phone');
+    await P.page.goto(joinUrl);
+    await P.page.fill('#join [name=name]', 'Asha');
+    await P.page.fill('#join [name=mobile]', '9876501234');
+    await P.page.check('#join [name=accept]');
+    await P.page.click('#join button[type=submit]');
+    await P.page.waitForSelector('.stampcard');
+
+    // Admin: a big 1600×1200 picture, as a phone camera would give
+    await go(A.page, '#/admin/notify');
+    const png = await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'); for (let i = 0; i < 400; i++) { x.fillStyle = `hsl(${i},60%,50%)`; x.fillRect(Math.random() * 1600, Math.random() * 1200, 90, 90); } return c.toDataURL('image/png').split(',')[1]; });
+    await A.page.setInputFiles('#poster', { name: 'combo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await A.page.waitForSelector('#poster-preview:not(.hidden)');
+    await A.page.fill('#offer [name=title]', 'Combo of the week');
+    await A.page.fill('#offer [name=text]', 'Cold coffee + brownie ₹249');
+    await A.page.click('#offer-save');
+    await A.page.waitForSelector('.offer-row img');
+    const stored = await A.page.evaluate(async () => (await (await import('./repositories/offers.js')).allOffers())[0].image);
+    assert.ok(stored.startsWith('data:image/jpeg') && stored.length <= 350_000, `compressed to ${stored.length} bytes`);
+    await sync(A.page);
+
+    await P.page.reload();
+    await P.page.waitForSelector('.offer-card .poster img', { timeout: 15000 });
+    assert.match(await P.page.locator('.offers').innerText(), /Combo of the week\s*NEW[\s\S]*brownie/);
+    assert.match(await P.page.locator('.new-offer-banner').innerText(), /New offer/);
+    if (process.env.SCREENSHOT_DIR) await P.page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, 'card-with-offer.png'), fullPage: true });
+    const natural = await P.page.locator('.offer-card .poster img').evaluate((img) => img.naturalWidth);
+    assert.equal(natural, 1080, 'the poster arrived, resized for phones');
+
+    // Hidden offers leave the card
+    await go(A.page, '#/admin/notify');
+    await A.page.click('[data-toggle]');
+    await A.page.waitForTimeout(300);
+    await sync(A.page);
+    await P.page.reload();
+    await P.page.waitForFunction(() => window.__booted);
+    await P.page.waitForTimeout(1500);
+    assert.equal(await P.page.locator('.offer-card').count(), 0);
+    await A.ctx.close(); await P.ctx.close();
+  },
+
   async 'a visit recorded with the network cut reaches the other device afterwards'(db) {
     const A = await device('A');
     await createCafe(A.page);

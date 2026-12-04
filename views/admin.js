@@ -18,6 +18,9 @@ import * as exporter from '../services/export.js';
 import { senderStatus, sendToAll } from '../services/notify.js';
 import { getStatus } from '../services/sync.js';
 import { recentAudit } from '../repositories/audit.js';
+import * as offersRepo from '../repositories/offers.js';
+import { compressPoster } from '../core/image.js';
+import { POSTER } from '../config/defaults.js';
 import { shell } from './shell.js';
 import { staffTabs, staffRight, wireSignOut } from './staff.js';
 import { BACKUP_REMINDER_DAYS } from '../config/defaults.js';
@@ -109,14 +112,22 @@ export async function notifyTab() {
         <div id="sent"></div>
       </form>
       <form class="card" id="offer">
-        <h2>🎁 Current offer on cards</h2>
-        <p class="small muted">Shown on every customer's card, and announced on their phone the next time their card refreshes.</p>
-        <div class="field"><textarea name="current_offer" maxlength="300" placeholder="e.g. 20% OFF all cold coffees this weekend ☕"></textarea></div>
-        <div class="field"><button type="submit">Save offer</button></div>
+        <h2 id="offer-h">📸 Add an offer or poster</h2>
+        <p class="small muted">Shown at the top of every customer's card, marked <b>NEW</b>. Phones that allowed notifications are told about it when their card refreshes.</p>
+        <input type="hidden" name="offer_id">
+        <div class="field"><label for="poster">Poster or photo (optional)</label>
+          <input id="poster" type="file" accept="image/*">
+          <img id="poster-preview" class="poster-preview hidden" alt="Poster preview"></div>
+        <div class="field"><label>Title</label><input name="title" maxlength="60" required placeholder="e.g. Combo of the week"></div>
+        <div class="field"><label>Details (optional)</label><textarea name="text" maxlength="300" placeholder="e.g. Cold coffee + brownie for ₹249"></textarea></div>
+        <div class="field"><label>Show until (optional)</label><input name="until" type="date"><div class="small muted">Leave empty to show it until you hide it.</div></div>
+        <div class="field"><label class="check"><input type="checkbox" name="notify"> Also send a notification to everyone now</label></div>
+        <div class="row"><button type="submit" id="offer-save">Publish offer</button><button type="button" class="ghost sm hidden" id="offer-cancel">Cancel editing</button></div>
       </form>
-    </div>`);
+    </div>
+    <section class="card"><h2>Offers on customers' cards</h2><div id="offers" class="offer-admin-list"></div></section>`);
   $('#send [name=title]').value = s.cafe_name;
-  $('#offer [name=current_offer]').value = s.current_offer;
+  wireOffers(s);
   senderStatus().then((r) => {
     $('#subs').innerHTML = r.ok ? `<b>${r.data.subscribers}</b> customer phone(s) have notifications on.` : esc(r.error.message);
   });
@@ -126,7 +137,81 @@ export async function notifyTab() {
     if (!r.ok) throw new Error(r.error.message);
     $('#sent').innerHTML = `<div class="notice ok">Sent to ${r.data.sent} phone(s).${r.data.failed ? ` ${r.data.failed} could not be reached${r.data.removed ? ` (${r.data.removed} expired and removed)` : ''}.` : ''}</div>`;
   });
-  onSubmit($('#offer'), async (d) => { await settingsRepo.saveSettings({ current_offer: String(d.current_offer).trim() }); toast(d.current_offer.trim() ? 'Offer saved' : 'Offer removed'); });
+}
+
+async function wireOffers(s) {
+  const form = $('#offer');
+  let image;                                       // undefined = keep the current poster when editing
+  const preview = $('#poster-preview');
+  const resetForm = () => {
+    form.reset(); image = undefined;
+    preview.classList.add('hidden'); preview.removeAttribute('src');
+    $('#offer-h').textContent = '📸 Add an offer or poster';
+    $('#offer-save').textContent = 'Publish offer';
+    $('#offer-cancel').classList.add('hidden');
+  };
+  $('#poster').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      image = await compressPoster(file);
+      preview.src = image; preview.classList.remove('hidden');
+      toast(`Poster ready (${Math.round(image.length / 1024)} KB)`);
+    } catch (err) { image = undefined; e.target.value = ''; toast(err.message, true); }
+  };
+  $('#offer-cancel').onclick = resetForm;
+
+  const today = new Date().toLocaleDateString('en-CA');
+  const paint = async () => {
+    const list = await offersRepo.allOffers();
+    $('#offers').innerHTML = (s.current_offer ? `<div class="notice small">Old text offer still on cards: "${esc(s.current_offer)}" <button class="ghost sm" id="old-off">Remove</button></div>` : '')
+      + (list.map((o) => {
+        const state = !o.active ? ['Hidden', ''] : o.until && o.until < today ? ['Ended', ''] : ['Showing', 'ok'];
+        return `<div class="offer-row">
+          ${o.image ? `<img src="${o.image}" alt="">` : '<div class="no-img">🎁</div>'}
+          <div><b>${esc(o.title)}</b> <span class="pill ${state[1]}">${state[0]}</span>
+            <div class="small muted">${esc(o.text)}</div>
+            <div class="small muted">${o.until ? `Until ${fmtDate(o.until + 'T12:00:00')}` : 'No end date'} · added ${fmtDate(o.createdAt)}</div>
+            <div class="row"><button class="ghost sm" data-edit="${esc(o.id)}">Edit</button>
+              <button class="ghost sm" data-toggle="${esc(o.id)}">${o.active ? 'Hide' : 'Show again'}</button>
+              <button class="ghost sm" data-del="${esc(o.id)}">Delete</button></div></div>
+        </div>`;
+      }).join('') || '<p class="small muted">No offers yet. Add your first poster above.</p>');
+    $('#old-off')?.addEventListener('click', async () => { await settingsRepo.saveSettings({ current_offer: '' }); s.current_offer = ''; paint(); });
+    $$('[data-edit]').forEach((b) => b.onclick = () => {
+      const o = list.find((x) => x.id === b.dataset.edit);
+      form.offer_id.value = o.id; form.title.value = o.title; form.text.value = o.text || ''; form.until.value = o.until || '';
+      image = undefined;
+      if (o.image) { preview.src = o.image; preview.classList.remove('hidden'); } else preview.classList.add('hidden');
+      $('#offer-h').textContent = '✏️ Edit offer';
+      $('#offer-save').textContent = 'Save changes';
+      $('#offer-cancel').classList.remove('hidden');
+      form.scrollIntoView({ behavior: 'smooth' });
+    });
+    $$('[data-toggle]').forEach((b) => b.onclick = async () => {
+      const o = list.find((x) => x.id === b.dataset.toggle);
+      await offersRepo.saveOffer({ ...o, image: undefined, active: !o.active });
+      toast(o.active ? 'Hidden from cards' : 'Showing on cards again'); paint();
+    });
+    $$('[data-del]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Delete this offer from every customer\'s card?')) return;
+      await offersRepo.deleteOffer(b.dataset.del); toast('Offer deleted'); paint();
+    });
+  };
+  paint();
+
+  onSubmit(form, async (d) => {
+    const active = await offersRepo.allOffers().then((l) => l.filter((o) => o.active && o.id !== d.offer_id && !(o.until && o.until < today)).length);
+    if (!d.offer_id && active >= POSTER.maxActive) throw new Error(`Cards show up to ${POSTER.maxActive} offers. Hide or delete an old one first.`);
+    const saved = await offersRepo.saveOffer({ id: d.offer_id || undefined, title: d.title, text: d.text, until: d.until, image, active: true });
+    const shared = getStatus().mode !== 'local';
+    toast(shared ? 'Published. Customers will see it on their cards.' : 'Saved on this device. Connect the shared database (Sharing) so customers can see it.', !shared);
+    if (d.notify) {
+      const r = await sendToAll({ title: `${s.cafe_name}: ${saved.title}`, body: saved.text || 'New offer on your card. Tap to see it!' });
+      toast(r.ok ? `Notification sent to ${r.data.sent} phone(s)` : r.error.message, !r.ok);
+    }
+    resetForm(); paint();
+  });
 }
 
 // ---------- rules ----------

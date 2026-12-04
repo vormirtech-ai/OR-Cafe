@@ -45,9 +45,38 @@ export async function refreshCard() {
     status: d.status || before.status,
     ...(d.status === 'active' || d.status === 'blocked' ? { n: d.n || before.n, p: d.p, v: d.v, b: d.b || [], at: d.at } : {}),
     cafe: { ...before.cafe, ...(d.s || {}) },
+    offers: Array.isArray(d.offers) ? d.offers : before.offers || [],
     vapid: d.vapid || before.vapid || null,
   });
   return { before, after, ok: true };
+}
+
+// Poster images: fetched once per offer version and kept on the phone, so a card that refreshes
+// every 30 seconds doesn't download the same picture again. Old pictures are cleared.
+const IMG_PREFIX = 'lc_img:';
+export async function offerImages(card) {
+  const out = {};
+  const keep = new Set();
+  for (const o of (card?.offers || []).filter((x) => x.img)) {
+    const key = `${IMG_PREFIX}${o.id}:${o.v}`;
+    keep.add(key);
+    let src = null;
+    try { src = localStorage.getItem(key); } catch {}
+    if (!src && card.conn) {
+      const r = await cloud.rpc({ url: card.conn.u, key: card.conn.k }, 'll_offer_image', { p_id: o.id }, { timeoutMs: 20000 });
+      if (r.ok && r.data?.image) { src = r.data.image; try { localStorage.setItem(key, src); } catch {} }
+    }
+    if (src) out[o.id] = src;
+  }
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(IMG_PREFIX) && !keep.has(k)) localStorage.removeItem(k);
+  } catch {}
+  return out;
+}
+
+export function markOffersSeen() {
+  const c = getMyCard();
+  if (c?.offers?.length) saveMyCard({ ...c, seenOffers: c.offers.map((o) => `${o.id}:${o.v}`) });
 }
 export const refreshEveryMs = CARD_REFRESH_SECONDS * 1000;
 

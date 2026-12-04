@@ -68,7 +68,7 @@ export async function login(next = '#/admin') {
 
 export const staffTabs = (active) => {
   const admin = current()?.role === 'admin';
-  const tabs = [['scan', 'Counter'], ...(admin ? [['customers', 'Customers'], ['notify', 'Notifications'], ['rules', 'Rules'], ['badges', 'Badges'], ['signup-qr', 'Sign-up QR'], ['staff', 'Staff'], ['backup', 'Backup & export'], ['setup', 'Sharing'], ['audit', 'Audit log']] : [['setup', 'Sharing']])];
+  const tabs = [['scan', 'Counter'], ...(admin ? [['customers', 'Customers'], ['notify', 'Offers & notifications'], ['rules', 'Rules'], ['badges', 'Badges'], ['signup-qr', 'Sign-up QR'], ['staff', 'Staff'], ['backup', 'Backup & export'], ['setup', 'Sharing'], ['audit', 'Audit log']] : [['setup', 'Sharing']])];
   return `<nav class="tabs no-print">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${k === active ? 'active' : ''}">${l}</a>`).join('')}</nav>`;
 };
 export const staffRight = () => `<span class="small muted">${esc(current()?.name || '')}</span><button class="ghost sm" id="signout">Sign out</button>`;

@@ -73,6 +73,14 @@ Copy your logo image to `assets/logo.png`, then in [`config/defaults.js`](config
 
 ---
 
+## Offers & posters
+
+**Offers & notifications → Add an offer or poster**: choose a photo or poster (it is shrunk on the phone to about 150–300 KB), give it a title, optional details and an end date, then **Publish offer**. Tick **Also send a notification to everyone** to announce it at the same time.
+
+On customers' cards: a **"New offer for you!"** banner at the top, the poster under the stamp card marked **NEW**, and a phone notification when the card next refreshes (if they allowed notifications). Up to 6 offers show at once. **Hide** takes an offer off the cards, **Delete** removes it everywhere, and an offer with an end date disappears by itself after that day (India time).
+
+After updating the app, run `ll-setup.sql` again in Supabase once (safe to re-run): it adds the offer functions.
+
 ## Where the data lives
 
 | What | Where |
@@ -134,14 +142,14 @@ tests/                unit · sql · push · browser
 
 ---
 
-## Tests (80, all passing)
+## Tests (84, all passing)
 
 | Suite | Command | What it proves |
 |---|---|---|
-| Unit (53) | `node tests/run.mjs` (no install) | points are whole numbers; cooldown/expiry at exact boundaries, leap day, year wrap, DST; mobile number spellings; visit/redeem/adjust/void/expire rules; merge rules converge and don't ping-pong; v1 upgrade keeps everything; CSV quoting + formula-injection guard; Web Push encryption matches the **RFC 8291 test vector byte-for-byte** and an independent library decrypts it; the SQL in the app equals `ll-setup.sql` |
-| SQL (13) | `node tests/sql/sql.test.mjs` | the real SQL on real PostgreSQL (PGlite) as the `anon` role: re-running changes nothing; anon can't touch tables; login rate-limit; staff can't push settings; upserts are retry-safe; server overrides device time; keyset paging never splits rows sharing a timestamp; PIN hashes never leave; a card shows only its own customer |
+| Unit (55) | `node tests/run.mjs` (no install) | points are whole numbers; cooldown/expiry at exact boundaries, leap day, year wrap, DST; mobile number spellings; visit/redeem/adjust/void/expire rules; merge rules converge and don't ping-pong; v1 upgrade keeps everything; CSV quoting + formula-injection guard; Web Push encryption matches the **RFC 8291 test vector byte-for-byte** and an independent library decrypts it; the SQL in the app equals `ll-setup.sql`; uploads are split by size; new offers detected once |
+| SQL (14) | `node tests/sql/sql.test.mjs` | the real SQL on real PostgreSQL (PGlite) as the `anon` role: re-running changes nothing; anon can't touch tables; login rate-limit; staff can't push settings; upserts are retry-safe; server overrides device time; keyset paging never splits rows sharing a timestamp; PIN hashes never leave; a card shows only its own customer; only admins post offers, hidden/expired ones stay off cards, a malformed end date can never break a card |
 | Push sender (4) | `node tests/push/push.test.mjs` | the real Edge Function file: refuses non-admins; creates keys once; each phone receives **its own name**, decrypted by an independent implementation; expired subscriptions removed |
-| Browser (10) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; a brand-new PC just signs in when the database is built into the site; a device with its own separate cafe is never merged silently; login on a device that never had it; public sign-up arriving at the counter on its own; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
+| Browser (11) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; a brand-new PC just signs in when the database is built into the site; a device with its own separate cafe is never merged silently; login on a device that never had it; public sign-up arriving at the counter on its own; a 1600×1200 photo uploaded by the admin arrives on a customer's card compressed, marked NEW, and leaves when hidden; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
 
 Install the test tools once with `npm install` (the app itself has no dependencies). The browser tests use the installed Microsoft Edge or Chrome.
 

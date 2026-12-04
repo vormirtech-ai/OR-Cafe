@@ -11,7 +11,7 @@ import { APP } from '../config/defaults.js';
 import { migrateV1State } from './migrate.js';
 import { uid } from '../core/crypto.js';
 
-export const SYNCED = ['customers', 'visits', 'ledger', 'badges', 'unlocks', 'tables', 'settings', 'staff', 'signups', 'audit'];
+export const SYNCED = ['customers', 'visits', 'ledger', 'badges', 'unlocks', 'tables', 'settings', 'staff', 'signups', 'audit', 'offers'];
 const OUTBOX = 'syncOutbox';
 const DEVICE = 'device';      // device-only state (connection, cursor, tokens). Never synced.
 const BY_MOBILE = ['visits', 'ledger', 'unlocks'];

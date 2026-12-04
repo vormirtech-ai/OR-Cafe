@@ -39,10 +39,18 @@ export function changeLines(before, after) {
   return lines;
 }
 
+// Pure: offers that appeared since the last refresh. Exported for tests.
+export function newOffers(before, after) {
+  const had = new Set((before?.offers || []).map((o) => o.id));
+  return (after?.offers || []).filter((o) => !had.has(o.id));
+}
+
 export function announceChanges(before, after) {
   if (!before || !after) return;
   const lines = changeLines(before, after);
   if (lines.length) showLocal(after.cafe?.n || 'Loyalty card', lines.join('\n'), 'card-update');
+  const fresh = newOffers(before, after);
+  if (fresh.length) setTimeout(() => showLocal(`🎁 New at ${after.cafe?.n || 'the cafe'}`, fresh.map((o) => o.title + (o.text ? `: ${o.text}` : '')).join('\n'), 'new-offer'), 600);
   if (after.cafe?.of && after.cafe.of !== before.cafe?.of) setTimeout(() => showLocal(`${after.cafe.n || 'Cafe'} offer`, after.cafe.of, 'offer'), 1200);
 }
 
