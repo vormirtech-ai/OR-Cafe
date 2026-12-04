@@ -331,6 +331,12 @@ $$;
 revoke all on function ll_role(text) from public, anon;
 revoke all on function ll_offers_now() from public, anon;
 grant usage on schema public to anon;
+-- The notification sender (Edge Function) reads these with the service_role key. Granted explicitly so
+-- it works even when the project was created with "Grant API access to new tables" turned off.
+grant usage on schema public to service_role;
+grant select on ll_sync, ll_sessions to service_role;
+grant select, insert on ll_secrets to service_role;
+grant select, delete on ll_push_subs to service_role;
 grant execute on function ll_status(), ll_login(text, text), ll_found(jsonb), ll_push(text, jsonb),
   ll_pull(text, timestamptz, text, text, int), ll_signup(jsonb, text), ll_card(text),
   ll_subscribe(text, jsonb), ll_unsubscribe(text), ll_offer_image(text) to anon;

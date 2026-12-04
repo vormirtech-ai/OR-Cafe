@@ -30,6 +30,20 @@ const tests = {
       await assert.rejects(pg.query(`select ll_role('x')`), /permission denied/, 'internal helper is not callable');
     } finally { await pg.exec('reset role'); }
   },
+  async 'the notification sender (service_role) can read exactly what it needs, and no more'(pg) {
+    // Simulate a project created with "Grant API access to new tables" OFF: start with no grants.
+    await pg.exec('revoke all on ll_sync, ll_sessions, ll_secrets, ll_push_subs from service_role');
+    await runSetup(pg);
+    await pg.exec('set role service_role');
+    try {
+      await pg.query('select * from ll_sync limit 1');
+      await pg.query('select * from ll_sessions limit 1');
+      await pg.query(`insert into ll_secrets values ('t', 'x') on conflict do nothing`);
+      await pg.query(`delete from ll_push_subs where endpoint = 'none'`);
+      await assert.rejects(pg.query(`update ll_sync set deleted = true`), /permission denied/, 'the sender cannot change records');
+      await assert.rejects(pg.query(`delete from ll_sessions`), /permission denied/);
+    } finally { await pg.exec('reset role'); }
+  },
   async 'status reports empty vs founded'(pg) {
     assert.deepEqual(await call(pg, 'll_status'), { version: 1, rows: 0, staff: 0 });
     await call(pg, 'll_found', { p_rows: [admin, settings] });
