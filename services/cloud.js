@@ -65,10 +65,12 @@ export async function callFunction(conn, name, payload, { timeoutMs = 60000 } = 
   let body = null;
   try { body = await res.json(); } catch {}
   if (res.ok && !body?.error) return { ok: true, data: body };
-  if (res.status === 404) return fail('missing_function', `The ${name} function isn't deployed yet. See "Notifications setup" in the README.`);
-  if (res.status === 401) return fail('wrong_key', `The ${name} function refused the key. In Supabase → Edge Functions → ${name} → Details, turn OFF "Verify JWT".`);
-  if (body?.error === 'auth') return fail('auth', 'Signed out of the shared database. Sign in again.');
+  // Our function's own answers first: a 401 {"error":"auth"} means the STAFF sign-in expired,
+  // not that Supabase refused the key, and must say so.
+  if (body?.error === 'auth') return fail('auth', 'Your sign-in has expired. Sign out, sign in again while online, then try again.');
   if (body?.error === 'forbidden') return fail('forbidden', 'Only an admin can send notifications.');
+  if (res.status === 404) return fail('missing_function', `The ${name} function isn't deployed yet. See "Notifications sender" under Sharing.`);
+  if (res.status === 401) return fail('wrong_key', `Supabase refused this app's key for ${name}. Use the legacy "anon" key (Project Settings → API Keys → Legacy) under Sharing.`);
   return fail('server', body?.message || body?.error || `The notification sender returned an error (${res.status}).`);
 }
 

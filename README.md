@@ -66,7 +66,7 @@ At this point everything works, but data is stored **on this device only** (the 
 1. Supabase → **Edge Functions → Deploy a new function → Via editor** → name it **`ll-push`**.
 2. In the app: **Sharing → Copy sender code**, paste it over the editor's code → **Deploy**.
    (It is the file [`supabase/functions/ll-push/index.ts`](supabase/functions/ll-push/index.ts).)
-3. Open the function → **Details** → turn **off** "Verify JWT". The function checks your staff sign-in itself.
+3. Leave **"Verify JWT"** **on**: the app calls the function with the anon key, which passes it, and the function also checks your staff sign-in itself. (Use the *legacy* "anon" key under Sharing; the newer "publishable" keys don't pass this check.)
 4. Optional: **Edge Functions → Secrets** → add `PUSH_CONTACT` = `mailto:you@yourcafe.com`.
 5. In the app: **Sharing → Test sender** shows how many phones are subscribed.
 

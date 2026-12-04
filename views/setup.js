@@ -52,7 +52,7 @@ export async function setup() {
         <div class="row"><button class="secondary sm" id="copy-sql">Copy setup SQL</button><button class="ghost sm" id="show-sql">Show</button></div>
         <pre class="sql hidden" id="sql">${esc(SETUP_SQL)}</pre>
         <h2 style="margin-top:18px">2 · Notifications sender (once)</h2>
-        <ol class="small steps"><li>In Supabase: <b>Edge Functions → Deploy a new function → Via editor</b>, name it <code>ll-push</code>.</li><li>Replace the code with the sender code (button below) and <b>Deploy</b>.</li><li>Open the function's <b>Details</b> and turn <b>off</b> "Verify JWT" (the function checks your staff sign-in itself).</li></ol>
+        <ol class="small steps"><li>In Supabase: <b>Edge Functions → Deploy a new function → Via editor</b>, name it <code>ll-push</code>.</li><li>Replace the code with the sender code (button below) and <b>Deploy</b>.</li><li>Leave "Verify JWT" <b>on</b>: the app's anon key passes it, and the function also checks your staff sign-in itself.</li></ol>
         <div class="row"><button class="secondary sm" id="copy-fn">Copy sender code</button>${on && signedIn?.role === 'admin' ? '<button class="ghost sm" id="test-fn">Test sender</button>' : ''}</div>
         <div id="fn-result"></div>
       </section>
