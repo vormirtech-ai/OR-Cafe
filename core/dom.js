@@ -1,6 +1,9 @@
 // core/dom.js: small DOM helpers shared by views.
 // Invariant: every value that came from a person (names, offers, notes) goes through esc() before innerHTML.
 
+// Only pictures we made ourselves (compressed posters) are shown as data URLs.
+export const safeImgSrc = (s) => (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(s || '')) ? s : '');
+
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

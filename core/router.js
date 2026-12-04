@@ -10,7 +10,11 @@ let renderError = (err) => console.error(err);
 export function addRoute(name, role, view) { routes.set(name, { role, view }); }
 export const onLeave = (fn) => cleanups.push(fn);
 export const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
-export const baseUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+// The site folder, whichever page we're on. Customers use the folder itself (index.html);
+// staff use staff.html. Links are built for the right page so they never cross over.
+export const siteDir = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+export const customerUrl = (hash = '') => siteDir() + hash;
+export const staffUrl = (hash = '') => siteDir() + 'staff.html' + hash;
 
 export function parseHash(hash = location.hash) {
   const [name = '', ...args] = hash.replace(/^#\/?/, '').split('/').map((p) => { try { return decodeURIComponent(p); } catch { return p; } });

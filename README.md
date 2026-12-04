@@ -29,6 +29,15 @@ A digital stamp card for OR coffee. Customers scan **one QR code** in the cafe, 
 
 ---
 
+## The two links
+
+| Who | Link |
+|---|---|
+| **Customers** (sign-up QR, stamp card) | `https://vormirtech-ai.github.io/lldemo/` |
+| **Staff & admin** (counter, admin panel) | `https://vormirtech-ai.github.io/lldemo/staff.html` |
+
+The customer page contains **no staff screens**: typing `#/admin` after the customer link just shows the customer home page. The staff page is not linked from anywhere customers see, and asks search engines not to index it. Its real protection is the username + PIN (checked by the database), because this repository is public and anyone could find the file name.
+
 ## Set up (once, about 20 minutes)
 
 ### 1. Publish the website (GitHub Pages)
@@ -38,7 +47,7 @@ The site deploys from this repository by GitHub Actions on every push to `main`.
 3. The site is at **https://vormirtech-ai.github.io/lldemo/**
 
 ### 2. Create the cafe on the counter phone
-Open `https://vormirtech-ai.github.io/lldemo/#/admin` on the phone or tablet that stays at the counter → **Start a new cafe** → cafe name, your name, a username, an admin PIN. Add it to the home screen.
+Open `https://vormirtech-ai.github.io/lldemo/staff.html` on the phone or tablet that stays at the counter → **Start a new cafe** → cafe name, your name, a username, an admin PIN. Add it to the home screen.
 
 At this point everything works, but data is stored **on this device only** (the indicator at the top says so in amber).
 
@@ -98,18 +107,24 @@ All the settings an owner might change are in [`config/defaults.js`](config/defa
 
 ## Security: what is and isn't protected
 
-- The **anon key is public by design**: it's inside the website and inside the printed sign-up QR. So the database is **locked**: with only that key, someone can:
+**About "hiding the API key":** a website that runs in the browser can't keep any key secret: whatever key the page uses, anyone can see it in the browser's developer tools. Supabase designs for this: the **anon (public) key is meant to be visible**, and safety comes from what the database lets that key do. The key that must stay secret, **service_role**, is never in this app, the repository or its history (checked). No key is stored in the GitHub repository at all.
+
+What the public key can do here: the database is **locked**. With only that key, someone can:
   - submit a sign-up *request* (it becomes a customer only when staff scan the card),
   - read **one** card, if they know its 32-character random id (only that customer's phone has it),
-  - add/remove a notification subscription for a card.
+  - add/remove a notification subscription for a card, and see the active offer posters.
   They **cannot** read the customer list, names, mobile numbers, settings or Wi-Fi password.
-- Everything else needs a **staff sign-in** (username + PIN, checked by the database; 10 wrong PINs lock that username for 15 minutes). Sessions last 30 days.
-- **Staff** accounts can scan, record visits and redeem. Only **admin** accounts can change settings, badges, staff or send notifications. This is checked on the device (every save) **and** in the database (every upload).
-- Points are always worked out on staff devices from the visit history. Nothing a customer's phone sends can change a balance.
-- PINs are short, so hashing alone can't make them strong. PIN hashes never leave the database to any device (except the one where that PIN was set), and the database rate-limits sign-ins.
-- **Retiring a leaked sign-up QR:** **Sign-up QR → Make a new QR**. Old prints stop accepting sign-ups.
-- **First setup:** right after running the SQL, whoever connects first becomes the cafe's admin. Connect your own device straight away.
 
+- Everything else needs a **staff sign-in** (username + PIN, checked by the database; 10 wrong PINs lock that username for 15 minutes). Sessions last 30 days, **but** disabling someone, changing their role or giving them a new PIN takes effect immediately on every device.
+- **Staff** accounts can scan, record visits and redeem. Only **admin** accounts can change settings, badges, offers, staff, correct points or send notifications. This is checked on the device (every save) **and** in the database (every upload). The database also refuses, from staff: deleting anything, rewriting past visits/points, adding points other than a visit, and any point value that isn't a whole number.
+- A refused upload is set aside (kept on that device) so it can't block the rest of the queue.
+- Points are always worked out from the visit history. Nothing a customer's phone sends can change a balance.
+- **Pages:** a strict Content Security Policy lets only the site's own scripts run and only lets data go to Supabase, which blocks injected scripts. All text from the database is escaped; poster images must be pictures the app itself compressed.
+- **Spam limits:** at most 30 sign-ups a minute and 5,000 waiting at once; at most 5 notification subscriptions per card.
+- PINs are short, so hashing alone can't make them strong. PIN hashes never leave the database to any device (except the one where that PIN was set).
+- **Retiring a leaked sign-up QR:** **Sign-up QR → Make a new QR**. Old prints stop accepting sign-ups.
+- **First setup:** a new database accepts its first admin only within 24 hours of running the setup SQL (re-run it if you miss that window). Connect your own device straight away.
+- **Known limits:** a determined person with the public key could repeatedly download offer posters to use up the free 5 GB monthly transfer; Supabase would email you first. Someone who knows a staff username can lock it for 15 minutes by guessing wrong PINs (staff can still sign in on a phone they've used before).
 This differs from the architecture document in one deliberate way: the document allows an open table for low-sensitivity data. Customer mobile numbers are personal data, so the table is locked and reached only through functions.
 
 ---
@@ -142,14 +157,14 @@ tests/                unit · sql · push · browser
 
 ---
 
-## Tests (84, all passing)
+## Tests (93, all passing)
 
 | Suite | Command | What it proves |
 |---|---|---|
-| Unit (55) | `node tests/run.mjs` (no install) | points are whole numbers; cooldown/expiry at exact boundaries, leap day, year wrap, DST; mobile number spellings; visit/redeem/adjust/void/expire rules; merge rules converge and don't ping-pong; v1 upgrade keeps everything; CSV quoting + formula-injection guard; Web Push encryption matches the **RFC 8291 test vector byte-for-byte** and an independent library decrypts it; the SQL in the app equals `ll-setup.sql`; uploads are split by size; new offers detected once |
-| SQL (14) | `node tests/sql/sql.test.mjs` | the real SQL on real PostgreSQL (PGlite) as the `anon` role: re-running changes nothing; anon can't touch tables; login rate-limit; staff can't push settings; upserts are retry-safe; server overrides device time; keyset paging never splits rows sharing a timestamp; PIN hashes never leave; a card shows only its own customer; only admins post offers, hidden/expired ones stay off cards, a malformed end date can never break a card |
+| Unit (59) | `node tests/run.mjs` (no install) | points are whole numbers; cooldown/expiry at exact boundaries, leap day, year wrap, DST; mobile number spellings; visit/redeem/adjust/void/expire rules; merge rules converge and don't ping-pong; v1 upgrade keeps everything; CSV quoting + formula-injection guard; Web Push encryption matches the **RFC 8291 test vector byte-for-byte** and an independent library decrypts it; the SQL in the app equals `ll-setup.sql`; uploads are split by size; new offers detected once |
+| SQL (18) | `node tests/sql/sql.test.mjs` | the real SQL on real PostgreSQL (PGlite) as the `anon` role: re-running changes nothing; anon can't touch tables; login rate-limit; staff can't push settings; upserts are retry-safe; server overrides device time; keyset paging never splits rows sharing a timestamp; PIN hashes never leave; a card shows only its own customer; only admins post offers, hidden/expired ones stay off cards, a malformed end date can never break a card; disabling/demoting staff or a new PIN takes effect at once; staff cannot delete, rewrite history or invent points; non-numbers refused; 24-hour first-setup window; spam caps |
 | Push sender (4) | `node tests/push/push.test.mjs` | the real Edge Function file: refuses non-admins; creates keys once; each phone receives **its own name**, decrypted by an independent implementation; expired subscriptions removed |
-| Browser (11) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; a brand-new PC just signs in when the database is built into the site; a device with its own separate cafe is never merged silently; login on a device that never had it; public sign-up arriving at the counter on its own; a 1600×1200 photo uploaded by the admin arrives on a customer's card compressed, marked NEW, and leaves when hidden; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
+| Browser (12) | `node tests/browser/browser.test.mjs` | the real app on several simulated devices against the real SQL: A→B sync; a brand-new PC just signs in when the database is built into the site; a device with its own separate cafe is never merged silently; login on a device that never had it; the customer link never shows staff screens; a tampered upload is refused without blocking real work; public sign-up arriving at the counter on its own; a 1600×1200 photo uploaded by the admin arrives on a customer's card compressed, marked NEW, and leaves when hidden; card showing live stamps; a visit made offline arriving later; two devices offline + a third joining later all holding the union; staff limits; join asks + downloads a backup first; setup names the failure (wrong key / SQL not run / unreachable); upgrade from the first version keeps every record and the old PIN |
 
 Install the test tools once with `npm install` (the app itself has no dependencies). The browser tests use the installed Microsoft Edge or Chrome.
 

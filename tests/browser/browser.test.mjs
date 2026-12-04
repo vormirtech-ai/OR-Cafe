@@ -37,7 +37,7 @@ async function device(name, { builtInDb } = {}) {
   const page = await ctx.newPage();
   page.on('dialog', (d) => d.accept());
   page.on('pageerror', (e) => console.log(`  [${name} page error] ${e.message}`));
-  await page.goto(BASE + '#/admin');
+  await page.goto(BASE + 'staff.html#/admin');
   await page.waitForFunction(() => window.__booted);
   return { name, ctx, page };
 }
@@ -148,6 +148,22 @@ const tests = {
     await A.ctx.close(); await C.ctx.close();
   },
 
+  async 'the customer link never shows staff screens; the staff link is separate'(db) {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    for (const hash of ['#/admin', '#/admin/setup', '#/admin/customers', '#/pair/xyz']) {
+      await page.goto(BASE + hash);
+      await page.waitForFunction(() => window.__booted);
+      const t = await page.locator('#app').innerText();
+      assert.match(t, /Scan the QR code in the cafe/, `${hash} on the customer page shows the customer home`);
+      assert.doesNotMatch(t, /Staff sign in|Start a new cafe|Sharing|Cafe staff/, hash);
+    }
+    await page.goto(BASE + 'staff.html');
+    await page.waitForFunction(() => window.__booted);
+    assert.match(await page.locator('#app').innerText(), /Set up the loyalty app|Staff sign in/);
+    await ctx.close();
+  },
+
   async 'public sign-up reaches the staff side on its own; first scan makes a member; card shows live stamps'(db) {
     const A = await device('A');
     await createCafe(A.page);
@@ -159,7 +175,7 @@ const tests = {
       const { encodeJson } = await import('./core/b64.js');
       const { publicInfo } = await import('./repositories/settings.js');
       const { of, ...cafe } = publicInfo(s);
-      return location.origin + location.pathname + '#/join/' + encodeJson({ cafe, conn: { u: conn.url, k: conn.key, st: s.signup_token } });
+      return location.origin + location.pathname.replace(/[^/]*$/, '') + '#/join/' + encodeJson({ cafe, conn: { u: conn.url, k: conn.key, st: s.signup_token } });
     });
 
     const P = await device('phone');
@@ -196,7 +212,7 @@ const tests = {
     const joinUrl = await A.page.evaluate(async () => {
       const s = await (await import('./repositories/settings.js')).getSettings();
       const conn = await (await import('./repositories/device.js')).getConnection();
-      return location.origin + location.pathname + '#/join/' + (await import('./core/b64.js')).encodeJson({ cafe: { n: s.cafe_name }, conn: { u: conn.url, k: conn.key, st: s.signup_token } });
+      return location.origin + location.pathname.replace(/[^/]*$/, '') + '#/join/' + (await import('./core/b64.js')).encodeJson({ cafe: { n: s.cafe_name }, conn: { u: conn.url, k: conn.key, st: s.signup_token } });
     });
     const P = await device('phone');
     await P.page.goto(joinUrl);
@@ -316,6 +332,23 @@ const tests = {
     assert.match(refused, /Only an admin/);
     const { rows } = await db.pg.query(`select payload->>'cafe_name' n from ll_sync where kind = 'settings'`);
     assert.equal(rows[0].n, 'OR coffee');
+
+    // A tampered row (staff granting 500 points) is refused by the server, set aside, and does
+    // NOT block the genuine work queued with it.
+    await S.page.evaluate(async () => {
+      const db = await import('./db/idb.js');
+      await db.transact(['ledger', 'audit'], async (api) => {
+        api.put('ledger', { id: 'fake500', mobile: '+919999999999', delta: 500, kind: 'adjust', reason: 'free points', by: 'sam' });
+        api.put('audit', { id: 'real-audit-1', at: new Date().toISOString(), by: 'sam', action: 'test.real', details: null });
+      });
+    });
+    const st = await sync(S.page);
+    assert.equal(st.mode, 'shared', 'sharing keeps working');
+    assert.equal(st.queued, 0, 'queue drained');
+    const server = (await db.pg.query(`select ref from ll_sync where ref in ('fake500', 'real-audit-1')`)).rows.map((r) => r.ref);
+    assert.deepEqual(server, ['real-audit-1']);
+    const rejected = await S.page.evaluate(async () => (await (await import('./repositories/device.js')).getRejected()).map((r) => r.row.ref));
+    assert.deepEqual(rejected, ['fake500']);
     await A.ctx.close(); await S.ctx.close();
   },
 
@@ -376,7 +409,7 @@ const tests = {
         tx.onerror = () => reject(tx.error);
       };
     }), legacy);
-    await page.goto(BASE + '#/admin');
+    await page.goto(BASE + 'staff.html#/admin');
     await page.waitForFunction(() => window.__booted);
     await page.fill('#login [name=username]', 'admin');
     await page.fill('#login [name=pin]', '2468');

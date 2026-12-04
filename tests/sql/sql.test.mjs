@@ -76,7 +76,7 @@ const tests = {
     await call(pg, 'll_found', { p_rows: [admin, settings] });
     const { token } = await call(pg, 'll_login', { p_username: 'owner', p_pin: '4826' });
     // 25 rows in ONE statement: many share the same clock_timestamp resolution window
-    const rows = Array.from({ length: 25 }, (_, i) => ({ kind: 'visits', ref: `v${String(i).padStart(2, '0')}`, payload: { id: `v${i}` } }));
+    const rows = Array.from({ length: 25 }, (_, i) => ({ kind: 'visits', ref: `v${String(i).padStart(2, '0')}`, payload: { id: `v${i}`, points: 10 } }));
     await call(pg, 'll_push', { p_token: token, p_rows: rows });
     // Force all 25 to share ONE timestamp (the trigger would otherwise restamp them).
     await pg.exec(`alter table ll_sync disable trigger ll_sync_touch;
@@ -129,8 +129,8 @@ const tests = {
     await call(pg, 'll_push', { p_token: token, p_rows: [
       { kind: 'customers', ref: m, payload: { id: m, mobile: m, name: 'Priya', ids: [CARD], status: 'active' } },
       { kind: 'customers', ref: '+911111111111', payload: { id: '+911111111111', mobile: '+911111111111', name: 'Other', ids: ['c'.repeat(32)] } },
-      { kind: 'visits', ref: 'v1', payload: { mobile: m, voided: false } },
-      { kind: 'visits', ref: 'v2', payload: { mobile: m, voided: true } },
+      { kind: 'visits', ref: 'v1', payload: { mobile: m, voided: false, points: 10 } },
+      { kind: 'visits', ref: 'v2', payload: { mobile: m, voided: true, points: 10 } },
       { kind: 'ledger', ref: 'l1', payload: { mobile: m, delta: 10 } },
       { kind: 'ledger', ref: 'l2', payload: { mobile: m, delta: 10 } },
       { kind: 'ledger', ref: 'l3', payload: { mobile: '+911111111111', delta: 500 } },
@@ -166,6 +166,59 @@ const tests = {
     assert.equal((await call(pg, 'll_offer_image', { p_id: 'o2' })).error, 'invalid', 'inactive offer images are not served');
     await pg.exec('set role anon');
     try { await assert.rejects(pg.query('select ll_offers_now()'), /permission denied/); } finally { await pg.exec('reset role'); }
+  },
+  async 'disabling or demoting staff takes effect at once; a new PIN signs them out everywhere'(pg) {
+    const sam = { kind: 'staff', ref: 'sam', payload: { id: 'sam', username: 'sam', name: 'Sam', role: 'admin', active: true, salt: 's2', pinHash: hash('s2', '1111') } };
+    await call(pg, 'll_found', { p_rows: [admin, settings, sam] });
+    const own = await call(pg, 'll_login', { p_username: 'owner', p_pin: '4826' });
+    const s1 = await call(pg, 'll_login', { p_username: 'sam', p_pin: '1111' });
+    const pull = (tok) => call(pg, 'll_pull', { p_token: tok, p_ts: null, p_kind: '', p_ref: '', p_limit: 5 });
+    // demoted: his 30-day session now has staff rights only
+    await call(pg, 'll_push', { p_token: own.token, p_rows: [{ ...sam, payload: { id: 'sam', username: 'sam', name: 'Sam', role: 'staff', active: true } }] });
+    await assert.rejects(call(pg, 'll_push', { p_token: s1.token, p_rows: [{ kind: 'settings', ref: 'main', payload: {} }] }), /ll_forbidden/);
+    // disabled: the same session stops working at once
+    await call(pg, 'll_push', { p_token: own.token, p_rows: [{ ...sam, payload: { id: 'sam', username: 'sam', name: 'Sam', role: 'staff', active: false } }] });
+    await assert.rejects(pull(s1.token), /ll_auth/);
+    // a new PIN for the owner ends the owner's other sessions
+    const own2 = await call(pg, 'll_login', { p_username: 'owner', p_pin: '4826' });
+    await call(pg, 'll_push', { p_token: own.token, p_rows: [{ kind: 'staff', ref: 'owner', payload: { ...admin.payload, salt: 's9', pinHash: hash('s9', '9999') } }] });
+    await assert.rejects(pull(own2.token), /ll_auth/);
+    assert.ok((await call(pg, 'll_login', { p_username: 'owner', p_pin: '9999' })).token, 'new PIN works');
+  },
+  async 'staff cannot delete, rewrite history, or invent point adjustments; admins cannot store non-numbers'(pg) {
+    await call(pg, 'll_found', { p_rows: [admin, settings, { kind: 'staff', ref: 'sam', payload: { id: 'sam', username: 'sam', name: 'Sam', role: 'staff', salt: 's2', pinHash: hash('s2', '1111') } }] });
+    const own = await call(pg, 'll_login', { p_username: 'owner', p_pin: '4826' });
+    const sam = await call(pg, 'll_login', { p_username: 'sam', p_pin: '1111' });
+    const push = (tok, rows) => call(pg, 'll_push', { p_token: tok, p_rows: rows });
+    const visit = { kind: 'ledger', ref: 'l1', payload: { id: 'l1', mobile: '+911', delta: 10, kind: 'visit' } };
+    assert.equal((await push(sam.token, [visit])).ok, true);
+    assert.equal((await push(sam.token, [visit])).ok, true, 'an identical retry is fine');
+    await assert.rejects(push(sam.token, [{ ...visit, payload: { ...visit.payload, delta: 1000 } }]), /ll_forbidden/, 'rewriting a past entry');
+    await assert.rejects(push(sam.token, [{ kind: 'ledger', ref: 'l2', payload: { mobile: '+911', delta: 500, kind: 'adjust' } }]), /ll_forbidden/, 'adjustments are admin-only');
+    await assert.rejects(push(sam.token, [{ kind: 'ledger', ref: 'l3', payload: { mobile: '+911', delta: 50, kind: 'redeem' } }]), /ll_forbidden/, 'a redeem must take points away');
+    await assert.rejects(push(sam.token, [{ kind: 'customers', ref: '+911', payload: {}, deleted: true }]), /ll_forbidden/, 'staff cannot delete');
+    assert.equal((await push(sam.token, [{ kind: 'ledger', ref: 'l4', payload: { mobile: '+911', delta: -30, kind: 'redeem' } }])).ok, true);
+    await assert.rejects(push(own.token, [{ kind: 'ledger', ref: 'l5', payload: { mobile: '+911', delta: '<img src=x onerror=alert(1)>', kind: 'adjust' } }]), /ll_forbidden/, 'not a number');
+    await assert.rejects(push(own.token, [{ kind: 'visits', ref: 'v9', payload: { mobile: '+911', points: '10; drop' } }]), /ll_forbidden/);
+    assert.equal((await push(own.token, [{ kind: 'ledger', ref: 'l6', payload: { mobile: '+911', delta: -5, kind: 'adjust' } }])).ok, true);
+  },
+  async 'first setup only within 24 hours of running the SQL; re-running reopens it while empty'(pg) {
+    await pg.exec(`update ll_secrets set value = (now() - interval '25 hours')::text where key = 'opened_at'`);
+    assert.equal((await call(pg, 'll_found', { p_rows: [admin, settings] })).error, 'setup_window_closed');
+    await runSetup(pg);
+    assert.equal((await call(pg, 'll_found', { p_rows: [admin, settings] })).ok, true);
+    const before = (await pg.query(`select value from ll_secrets where key = 'opened_at'`)).rows[0].value;
+    await runSetup(pg);
+    assert.equal((await pg.query(`select value from ll_secrets where key = 'opened_at'`)).rows[0].value, before, 'a founded database is not reopened');
+  },
+  async 'spam limits: 5 phones per card; pending sign-ups capped'(pg) {
+    for (let i = 0; i < 8; i++) await call(pg, 'll_subscribe', { p_card_id: CARD, p_sub: { endpoint: `https://push.example/${i}`, keys: { p256dh: 'BP', auth: 'au' } } });
+    assert.equal((await pg.query('select count(*)::int n from ll_push_subs')).rows[0].n, 5);
+    await call(pg, 'll_found', { p_rows: [admin, settings] });
+    await pg.exec(`alter table ll_sync disable trigger ll_sync_touch;
+      insert into ll_sync (kind, ref, payload, updated_at) select 'signups', 's' || g, '{"accepted": false}', now() - interval '1 hour' from generate_series(1, 5000) g;
+      alter table ll_sync enable trigger ll_sync_touch;`);
+    assert.equal((await call(pg, 'll_signup', { p_card: { i: 'b'.repeat(32), n: 'Late', m: '9876543210' }, p_token: 'tok1' })).error, 'busy');
   },
   async 'push subscriptions: stored, replaced, removed; junk refused'(pg) {
     const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'BP', auth: 'au' } };

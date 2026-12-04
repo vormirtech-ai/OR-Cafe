@@ -58,6 +58,11 @@ create table if not exists ll_secrets (
   value text not null
 );
 
+-- Opens the 24-hour first-setup window (see ll_found). Only while no staff exist.
+insert into ll_secrets (key, value) values ('opened_at', now()::text)
+on conflict (key) do update set value = excluded.value
+  where not exists (select 1 from ll_sync where kind = 'staff' and not deleted);
+
 alter table ll_sync           enable row level security;
 alter table ll_sessions       enable row level security;
 alter table ll_login_failures enable row level security;
@@ -68,12 +73,18 @@ drop policy if exists "app access" on ll_sync;
 revoke all on ll_sync, ll_sessions, ll_login_failures, ll_push_subs, ll_secrets from anon;
 
 -- ---------- helpers ----------
+-- The role comes from the CURRENT staff record, not the session: disabling someone or changing
+-- their role takes effect at once on every device, not when their 30-day session ends.
 create or replace function ll_role(p_token text) returns text
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare r text;
 begin
-  select role into r from ll_sessions
-   where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex') and expires_at > now();
+  select st.payload->>'role' into r
+    from ll_sessions se
+    join ll_sync st on st.kind = 'staff' and st.ref = se.username and not st.deleted
+   where se.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+     and se.expires_at > now()
+     and coalesce((st.payload->>'active')::boolean, true);
   if r is null then raise exception 'll_auth'; end if;
   return r;
 end;
@@ -125,6 +136,11 @@ begin
   if exists (select 1 from ll_sync where kind = 'staff' and not deleted) then
     return jsonb_build_object('error', 'already_founded');
   end if;
+  -- Whoever connects first becomes admin, so that window is kept short: 24 hours after the SQL was
+  -- (re-)run. Running the SQL again re-opens it, but only while the database has no staff.
+  if (select value::timestamptz from ll_secrets where key = 'opened_at') < now() - interval '24 hours' then
+    return jsonb_build_object('error', 'setup_window_closed');
+  end if;
   if not exists (select 1 from jsonb_array_elements(p_rows) e
                   where e->>'kind' = 'staff' and e->'payload'->>'role' = 'admin' and e->'payload'->>'pinHash' is not null) then
     return jsonb_build_object('error', 'need_admin');
@@ -147,9 +163,28 @@ declare
 begin
   if exists (select 1 from jsonb_array_elements(p_rows) e
               where e->>'kind' not in ('customers','visits','ledger','badges','unlocks','tables','settings','staff','signups','audit','offers')
-                 or (r <> 'admin' and e->>'kind' not in ('customers','visits','ledger','unlocks','signups','audit'))) then
+                 or (r <> 'admin' and e->>'kind' not in ('customers','visits','ledger','unlocks','signups','audit'))
+                 -- points are whole numbers; anything else is refused before it can reach a balance
+                 or (e->>'kind' = 'ledger' and coalesce(e->'payload'->>'delta', '') !~ '^-?[0-9]{1,9}$')
+                 or (e->>'kind' = 'visits' and coalesce(e->'payload'->>'points', '') !~ '^-?[0-9]{1,9}$')) then
     raise exception 'll_forbidden';
   end if;
+  -- Staff (not admin): no deleting, no editing history, and only visit (+) / redeem (−) entries.
+  if r <> 'admin' and exists (
+       select 1 from jsonb_array_elements(p_rows) e
+        where coalesce((e->>'deleted')::boolean, false)
+           or (e->>'kind' = 'ledger' and not (
+                 (e->'payload'->>'kind' = 'visit'  and (e->'payload'->>'delta')::int > 0) or
+                 (e->'payload'->>'kind' = 'redeem' and (e->'payload'->>'delta')::int < 0)))
+           or (e->>'kind' in ('ledger', 'visits', 'audit') and exists (
+                 select 1 from ll_sync s where s.kind = e->>'kind' and s.ref = e->>'ref' and s.payload is distinct from e->'payload'))) then
+    raise exception 'll_forbidden';
+  end if;
+  -- A changed PIN ends every existing sign-in of that person (other phones must sign in again).
+  delete from ll_sessions where username in (
+    select e->>'ref' from jsonb_array_elements(p_rows) e
+      join ll_sync s on s.kind = 'staff' and s.ref = e->>'ref'
+     where e->>'kind' = 'staff' and e->'payload' ? 'pinHash' and e->'payload'->>'pinHash' is distinct from s.payload->>'pinHash');
   insert into ll_sync (kind, ref, payload, deleted)
   select e->>'kind', e->>'ref', coalesce(e->'payload', '{}'::jsonb), coalesce((e->>'deleted')::boolean, false)
     from jsonb_array_elements(p_rows) e
@@ -200,6 +235,10 @@ begin
     return jsonb_build_object('error', 'old_qr');
   end if;
   if (select count(*) from ll_sync where kind = 'signups' and updated_at > now() - interval '1 minute') >= 30 then
+    return jsonb_build_object('error', 'busy');
+  end if;
+  -- Ceiling on sign-ups still waiting for their first visit, so a script can't fill the free database.
+  if (select count(*) from ll_sync where kind = 'signups' and not coalesce((payload->>'accepted')::boolean, false)) >= 5000 then
     return jsonb_build_object('error', 'busy');
   end if;
   insert into ll_sync (kind, ref, payload)
@@ -272,8 +311,12 @@ begin
      or p_sub->'keys'->>'p256dh' is null or p_sub->'keys'->>'auth' is null or length(p_sub::text) > 2000 then
     return jsonb_build_object('error', 'invalid');
   end if;
+  if (select count(*) from ll_push_subs) >= 50000 then return jsonb_build_object('error', 'busy'); end if;
   insert into ll_push_subs (endpoint, card_id, sub) values (p_sub->>'endpoint', p_card_id, p_sub)
   on conflict (endpoint) do update set card_id = excluded.card_id, sub = excluded.sub;
+  -- At most 5 phones/browsers per card: the oldest is dropped.
+  delete from ll_push_subs where endpoint in (
+    select endpoint from ll_push_subs where card_id = p_card_id order by created_at desc offset 5);
   return jsonb_build_object('ok', true);
 end;
 $$;

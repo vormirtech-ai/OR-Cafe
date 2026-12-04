@@ -29,5 +29,7 @@ export const getLastUsername = () => db.deviceGet('lastUsername');
 export const setLastUsername = (u) => db.deviceSet('lastUsername', u);
 export const getSyncState = () => db.deviceGet('syncState');
 export const setSyncState = (s) => db.deviceSet('syncState', s);
+export const getRejected = () => db.deviceGet('rejectedRows');
+export const setRejected = (r) => db.deviceSet('rejectedRows', r);
 export const getSafetyBackup = () => db.deviceGet('safetyBackup');
 export const setSafetyBackup = (b) => db.deviceSet('safetyBackup', b);

@@ -57,6 +57,14 @@ export const tests = {
     assert.equal(fillTemplate('Hi {{customer_name}}, {{ visits_away }} to go {{unknown}}', { customer_name: 'Priya', visits_away: 2 }), 'Hi Priya, 2 to go {{unknown}}');
   },
 
+  async 'only our own compressed pictures are accepted as poster images'() {
+    const { safeImgSrc, esc } = await import('../../core/dom.js');
+    assert.equal(safeImgSrc('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA');
+    for (const bad of ['javascript:alert(1)', 'data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,AA"><script>', 'https://evil.example/x.png', null])
+      assert.equal(safeImgSrc(bad), '', String(bad));
+    assert.equal(esc('<b onclick="x">&\''), '&lt;b onclick=&quot;x&quot;&gt;&amp;&#39;');
+  },
+
   // ---- dates ----
   'cooldown: blocked inside the window, allowed exactly at the boundary'() {
     const last = '2026-03-01T10:00:00.000Z';

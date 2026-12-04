@@ -126,9 +126,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   try {
     const { action, token, title, body } = await req.json();
-    const sessions = await rest(`ll_sessions?select=role&token_hash=eq.${await sha256Hex(String(token || ''))}&expires_at=gt.${new Date().toISOString()}`);
+    const sessions = await rest(`ll_sessions?select=username&token_hash=eq.${await sha256Hex(String(token || ''))}&expires_at=gt.${new Date().toISOString()}`);
     if (!sessions.length) return json({ error: 'auth' }, 401);
-    if (sessions[0].role !== 'admin') return json({ error: 'forbidden' }, 403);
+    // The CURRENT staff record decides (disabled or demoted people lose access at once).
+    const staff = await rest(`ll_sync?select=payload&kind=eq.staff&ref=eq.${encodeURIComponent(sessions[0].username)}&deleted=is.false`);
+    const me = staff[0]?.payload;
+    if (!me || me.active === false) return json({ error: 'auth' }, 401);
+    if (me.role !== 'admin') return json({ error: 'forbidden' }, 403);
 
     const vapid = await vapidKeys();
     const subs = await rest('ll_push_subs?select=endpoint,card_id,sub');

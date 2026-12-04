@@ -55,6 +55,22 @@ async function cycle() {
     const batch = bySize((await db.outboxPeek(SYNC.pushBatch)).filter((b) => tok.role === 'admin' || STAFF_KINDS.has(b.row.kind)));
     if (!batch.length) break;
     const r = await cloud.rpc(conn, 'll_push', { p_token: tok.token, p_rows: batch.map((b) => b.row) });
+    if (!r.ok && r.error.type === 'forbidden') {
+      // One refused row must not block the queue forever: send rows one by one, set aside the
+      // refused ones (kept on this device for the record), and keep everything else flowing.
+      for (const b of batch) {
+        const one = await cloud.rpc(conn, 'll_push', { p_token: tok.token, p_rows: [b.row] });
+        if (!one.ok && one.error.type !== 'forbidden') return failed(one.error);
+        if (!one.ok) {
+          const rejected = (await device.getRejected()) || [];
+          rejected.push({ at: new Date().toISOString(), row: b.row });
+          await device.setRejected(rejected.slice(-50));
+          console.warn('sync: the shared database refused', b.row.kind, b.row.ref);
+        }
+        await db.outboxAck([b.entry]);
+      }
+      continue;
+    }
     if (!r.ok) return failed(r.error);
     await db.outboxAck(batch.map((b) => b.entry));
     if (batch.length < SYNC.pushBatch) break;

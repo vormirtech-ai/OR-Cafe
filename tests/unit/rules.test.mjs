@@ -101,6 +101,21 @@ export const tests = {
     assert.equal(p.result.customers, 2);
     assert.equal(planExpire({ customers, ledgerByMobile, settings: S, now: NOW }).writes.length, 0, 'disabled when 0');
   },
+  'expiry on two admin phones produces ONE entry (same id), and never repeats'() {
+    const s = { ...S, points_expiry_days: 30 };
+    const customers = [{ id: 'a', lastVisitAt: '2026-04-01T00:00:00Z' }];
+    const ledger = new Map([['a', [{ id: 'x', delta: 40 }]]]);
+    const p1 = planExpire({ customers, ledgerByMobile: ledger, settings: s, now: NOW, by: 'system' });
+    const p2 = planExpire({ customers, ledgerByMobile: ledger, settings: s, now: NOW + 3600e3, by: 'system' });
+    assert.equal(p1.writes[0].record.id, p2.writes[0].record.id, 'both devices write the same record → one after sync');
+    const after = new Map([['a', [...ledger.get('a'), p1.writes[0].record]]]);
+    assert.equal(planExpire({ customers, ledgerByMobile: after, settings: s, now: NOW + 7200e3 }).writes.length, 0);
+  },
+  'tampered synced rows count as 0 points and never become text'() {
+    const sum = summarize({ customer, settings: S, badges, visits: [], unlocks: [], ledger: [{ delta: 10 }, { delta: '<img onerror=alert(1)>' }, { delta: '5' }, { delta: 1.5 }] });
+    assert.equal(sum.points, 15);
+    assert.equal(typeof sum.points, 'number');
+  },
   'summarize: points, non-voided visits, badges with dates'() {
     const sum = summarize({
       customer, settings: S, badges,

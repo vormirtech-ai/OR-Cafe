@@ -35,7 +35,8 @@ function subscription(id) {
 // ---- fake Supabase REST (only the paths the function uses) ----
 const TOKEN = 'admintoken', STAFF_TOKEN = 'stafftoken';
 const db = {
-  sessions: [{ token_hash: sha(TOKEN), role: 'admin' }, { token_hash: sha(STAFF_TOKEN), role: 'staff' }],
+  sessions: [{ token_hash: sha(TOKEN), username: 'owner' }, { token_hash: sha(STAFF_TOKEN), username: 'sam' }, { token_hash: sha('gonetoken'), username: 'gone' }],
+  staff: { owner: { role: 'admin', active: true }, sam: { role: 'staff', active: true }, gone: { role: 'admin', active: false } },
   secrets: [],
   subs: [
     { endpoint: '', card_id: 'card-priya', sub: subscription('priya') },
@@ -55,7 +56,8 @@ const restSrv = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const send = (s, d) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(d === undefined ? '' : JSON.stringify(d)); };
   const table = u.pathname.replace('/rest/v1/', '');
-  if (table === 'll_sessions') return send(200, db.sessions.filter((s) => `eq.${s.token_hash}` === u.searchParams.get('token_hash')).map((s) => ({ role: s.role })));
+  if (table === 'll_sessions') return send(200, db.sessions.filter((s) => `eq.${s.token_hash}` === u.searchParams.get('token_hash')).map((s) => ({ username: s.username })));
+  if (table === 'll_sync' && u.searchParams.get('kind') === 'eq.staff') { const p = db.staff[u.searchParams.get('ref').slice(3)]; return send(200, p ? [{ payload: p }] : []); }
   if (table === 'll_secrets' && req.method === 'GET') return send(200, db.secrets);
   if (table === 'll_secrets' && req.method === 'POST') { for (const r of JSON.parse(body)) if (!db.secrets.some((s) => s.key === r.key)) db.secrets.push(r); return send(201, []); }
   if (table === 'll_push_subs' && req.method === 'GET') return send(200, db.subs);
@@ -78,6 +80,7 @@ const tests = {
   async 'refuses without a valid admin sign-in'() {
     assert.equal((await call({ action: 'status', token: 'nope' })).status, 401);
     assert.equal((await call({ action: 'status', token: STAFF_TOKEN })).status, 403);
+    assert.equal((await call({ action: 'status', token: 'gonetoken' })).status, 401, "a disabled admin's old sign-in no longer works");
   },
   async 'status creates VAPID keys once and reports subscribers'() {
     const a = await call({ action: 'status', token: TOKEN });

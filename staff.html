@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>OR coffee · Staff</title>
+  <meta name="theme-color" content="#5a2d22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="OR Staff">
+  <link rel="manifest" href="staff.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Pacifico&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="app" class="wrap"><p class="muted center">Loading…</p></main>
+  <noscript><p class="wrap">Please turn on JavaScript.</p></noscript>
+  <script src="boot.js" data-files="staff-app.js styles.css core/router.js db/idb.js services/sync.js views/staff.js views/admin.js vendor/qrcode.js vendor/jsQR.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/jsQR.js" defer></script>
+  <script type="module" src="staff-app.js"></script>
+</body>
+</html>

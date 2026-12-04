@@ -12,6 +12,7 @@ const APP_ERRORS = {
   invalid: 'Some details were not valid. Check the name and mobile number.',
   old_qr: 'This table QR code is no longer active. Please ask staff for help.',
   busy: 'Lots of sign-ups right now. Please try again in a minute.',
+  setup_window_closed: 'For safety, a new shared database must be started within 24 hours of running the setup SQL. Run ll-setup.sql again in Supabase, then connect.',
 };
 
 const fail = (type, message) => ({ ok: false, error: { type, message } });

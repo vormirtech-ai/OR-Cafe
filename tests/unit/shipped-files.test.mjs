@@ -13,11 +13,30 @@ export const tests = {
     const file = await readFile(path.join(root, 'll-setup.sql'), 'utf8');
     assert.equal(SETUP_SQL, file, 'run: npm run sql:embed');
   },
-  async 'every file the boot watchdog checks exists'() {
-    const html = await readFile(path.join(root, 'index.html'), 'utf8');
-    const list = JSON.parse(html.match(/const KEY_FILES = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
-    for (const f of list) await readFile(path.join(root, f));
-    assert.ok(list.length >= 5);
+  async 'every file the boot watchdog checks exists, on both pages'() {
+    for (const page of ['index.html', 'staff.html']) {
+      const html = await readFile(path.join(root, page), 'utf8');
+      const list = html.match(/data-files="([^"]+)"/)[1].split(/\s+/);
+      for (const f of list) await readFile(path.join(root, f));
+      assert.ok(list.length >= 5, page);
+    }
+  },
+  async 'customer page has no staff screens; staff page is not indexed; both have a strict CSP and no inline script'() {
+    const app = await readFile(path.join(root, 'app.js'), 'utf8');
+    assert.doesNotMatch(app, /views\/(staff|admin|setup)\.js|addRoute\('admin'/);
+    const staffHtml = await readFile(path.join(root, 'staff.html'), 'utf8');
+    assert.match(staffHtml, /name="robots" content="noindex/);
+    for (const page of ['index.html', 'staff.html']) {
+      const html = await readFile(path.join(root, page), 'utf8');
+      assert.match(html, /Content-Security-Policy" content="default-src 'self'; script-src 'self';/, page);
+      assert.doesNotMatch(html, /<script>(?!\s*<\/script>)|<script(?![^>]*\bsrc=)[^>]*>/, `${page} has an inline script the CSP would block`);
+    }
+    const { readdir } = await import('node:fs/promises');
+    for (const dir of ['views', 'core', 'services']) {
+      for (const f of (await readdir(path.join(root, dir))).filter((f) => f.endsWith('.js'))) {
+        assert.doesNotMatch(await readFile(path.join(root, dir, f), 'utf8'), /\son(click|error|load|submit|change)="/, `${dir}/${f} uses an inline handler the CSP would block`);
+      }
+    }
   },
   async 'service worker caches only files that exist'() {
     const sw = await readFile(path.join(root, 'sw.js'), 'utf8');

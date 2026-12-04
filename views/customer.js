@@ -1,8 +1,8 @@
 // views/customer.js: screens on a CUSTOMER's phone: join (from the one sign-up QR), the stamp card,
 // restore-from-link, and the "update" QR fallback. No sign-in; nothing here touches the cafe database.
 
-import { esc, $, onSubmit, toast, fmtDateTime, fmtDate } from '../core/dom.js';
-import { go, onLeave, baseUrl } from '../core/router.js';
+import { esc, $, onSubmit, toast, fmtDateTime, fmtDate, safeImgSrc } from '../core/dom.js';
+import { go, onLeave, customerUrl } from '../core/router.js';
 import { decodeJson, encodeJson } from '../core/b64.js';
 import { qrSvg, cardQrText } from '../core/qr.js';
 import { getMyCard, saveMyCard } from '../repositories/myCard.js';
@@ -21,7 +21,7 @@ export function home() {
       <p class="small muted" style="margin-top:.75rem">Paste your saved card link to open it on this phone.</p>
       <form id="paste" class="row"><input name="link" placeholder="Paste your card link" style="flex:1"><button type="submit">Open</button></form>
     </details>
-    <p class="center small muted"><a href="#/admin">Cafe staff</a></p>`);
+  `);
   onSubmit($('#paste'), async (d) => {
     const m = String(d.link).match(/#\/r\/([\w-]+)/);
     if (!m) throw Object.assign(new Error('That does not look like a card link.'), { field: 'link' });
@@ -122,9 +122,9 @@ function paint(c, isNew = false) {
       <div class="row"><button class="secondary" id="copy-link">Copy my card link</button>${navigator.share ? '<button class="secondary" id="share-link">Save / share…</button>' : ''}</div>
     </section>
     ${/^https:\/\//.test(cafe.ig || '') ? `<p class="center"><a class="btn secondary" href="${esc(cafe.ig)}" target="_blank" rel="noopener">Follow us on Instagram</a></p>` : ''}
-    <p class="center small muted"><a href="#/admin">Cafe staff</a></p>`, { title: cafe.n || 'OR coffee' });
+  `, { title: cafe.n || 'OR coffee' });
 
-  const link = baseUrl() + '#/r/' + encodeJson({ i: c.i, n: c.n, m: c.m, c: c.c, o: c.o, cafe, conn: c.conn || null });
+  const link = customerUrl('#/r/' + encodeJson({ i: c.i, n: c.n, m: c.m, c: c.c, o: c.o, cafe, conn: c.conn || null }));
   $('#copy-link').onclick = async () => {
     try { await navigator.clipboard.writeText(link); toast('Card link copied. Keep it somewhere private.'); }
     catch { prompt('Copy your card link:', link); }
@@ -157,7 +157,7 @@ async function paintOfferImages(c) {
   const images = await cc.offerImages(c);
   for (const [id, src] of Object.entries(images)) {
     const box = document.querySelector(`[data-poster="${CSS.escape(id)}"]`);
-    if (box) box.innerHTML = `<img src="${src}" alt="Offer poster" loading="lazy">`;
+    if (box && safeImgSrc(src)) box.innerHTML = `<img src="${safeImgSrc(src)}" alt="Offer poster" loading="lazy">`;
   }
   for (const box of document.querySelectorAll('[data-poster] .muted')) box.closest('.poster').remove(); // no image available
   setTimeout(cc.markOffersSeen, 4000); // shown once as NEW, then it's just an offer
@@ -197,6 +197,11 @@ export function restoreCard(payload) {
     const d = decodeJson(payload);
     if (!d.i || !d.n || !d.m) throw new Error();
     const cur = getMyCard();
+    // A link must never silently swap out a different card already on this phone.
+    if (cur && cur.i !== d.i && !confirm(`This phone already has ${cur.n}'s loyalty card. Replace it with ${d.n}'s card?`)) {
+      location.replace('#/card');
+      return;
+    }
     saveMyCard({ p: 0, v: 0, b: [], at: null, status: d.conn ? 'pending' : 'local', ...(cur?.i === d.i ? cur : {}), ...d });
     toast('Your loyalty card is on this phone');
   } catch { toast('This card link is not valid.', true); }

@@ -1,8 +1,8 @@
 // sw.js: opens the app without internet, shows push notifications, opens the card when one is tapped.
 // Network first, so a new version on GitHub Pages appears on the next load; cache when offline.
-const CACHE = 'or-loyalty-v5';
+const CACHE = 'or-loyalty-v6';
 const FILES = [
-  './', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'staff.html', 'staff-app.js', 'boot.js', 'styles.css', 'manifest.webmanifest', 'staff.webmanifest',
   'config/defaults.js', 'config/setup-sql.js',
   'core/b64.js', 'core/crypto.js', 'core/dates.js', 'core/device.js', 'core/dom.js', 'core/image.js', 'core/mobile.js', 'core/points.js', 'core/qr.js', 'core/router.js', 'core/session.js',
   'db/idb.js', 'db/migrate.js',

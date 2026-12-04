@@ -11,7 +11,7 @@ import { foundingRows } from '../repositories/staff.js';
 import { signIn } from './auth.js';
 import { syncNow } from './sync.js';
 import { encodeJson } from '../core/b64.js';
-import { baseUrl } from '../core/router.js';
+import { staffUrl } from '../core/router.js';
 
 export function cleanConnection({ url, key }) {
   url = String(url || '').trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
@@ -68,4 +68,4 @@ export async function disconnect() {
 }
 
 // A link/QR that lets the next staff device join by scanning (connection only, no PINs).
-export const pairingLink = (conn) => baseUrl() + '#/pair/' + encodeJson({ u: conn.url, k: conn.key });
+export const pairingLink = (conn) => staffUrl('#/pair/' + encodeJson({ u: conn.url, k: conn.key }));

@@ -11,7 +11,7 @@ import { getConnection } from '../repositories/device.js';
 export const appEl = () => document.getElementById('app');
 
 // Uses the logo file from config (BRAND.logo) when set; otherwise draws the OR coffee wordmark.
-export const logoHtml = (cls = '') => `<span class="logo ${cls}">${BRAND.logo ? `<img src="${esc(BRAND.logo)}" alt="OR coffee" onerror="this.remove()">` : ''}<span class="logo-mark" aria-hidden="true"><b>OR</b><i>coffee</i></span></span>`;
+export const logoHtml = (cls = '') => `<span class="logo ${cls}">${BRAND.logo ? `<img src="${esc(BRAND.logo)}" alt="OR coffee">` : ''}<span class="logo-mark" aria-hidden="true"><b>OR</b><i>coffee</i></span></span>`;
 
 export function shell(inner, { title = 'OR coffee', wide = false, staff = false, right = '' } = {}) {
   document.title = title;
@@ -22,6 +22,8 @@ export function shell(inner, { title = 'OR coffee', wide = false, staff = false,
       <a class="brand" href="${staff ? '#/admin' : '#/'}">${logoHtml('logo-sm')}<span>${esc(title)}</span></a>
       <div class="row">${staff ? '<a class="sync-pill" id="sync-pill" href="#/admin/setup" title="Sharing status: tap for setup"></a>' : ''}${right}</div>
     </header>${inner}`;
+  // A logo file that fails to load falls back to the wordmark (no inline onerror: the CSP forbids it).
+  el.querySelectorAll('.logo img').forEach((img) => img.addEventListener('error', () => img.remove()));
   if (staff) {
     onLeave(onStatus(paintPill));
     warnSeparateCafe();
@@ -58,5 +60,6 @@ export function errorPanel(err) {
   console.error(err);
   const el = appEl();
   el.className = 'wrap';
-  el.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="muted">${esc(err?.message || 'Please try again.')}</p><button onclick="location.reload()">Reload</button></div>`;
+  el.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="muted">${esc(err?.message || 'Please try again.')}</p><button id="reload">Reload</button></div>`;
+  document.getElementById('reload').onclick = () => location.reload();
 }

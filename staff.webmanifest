@@ -1,0 +1,13 @@
+{
+  "name": "OR coffee · Staff",
+  "short_name": "OR Staff",
+  "start_url": "./staff.html#/admin",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4e9dd",
+  "theme_color": "#5a2d22",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

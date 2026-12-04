@@ -2,8 +2,8 @@
 // backup & export, audit log. Views only paint and handle clicks; every change goes through a
 // repository or service, which re-checks the admin role.
 
-import { esc, $, $$, onSubmit, toast, fmtDate, fmtDateTime, download } from '../core/dom.js';
-import { go, baseUrl } from '../core/router.js';
+import { esc, $, $$, onSubmit, toast, fmtDate, fmtDateTime, download, safeImgSrc } from '../core/dom.js';
+import { go, customerUrl } from '../core/router.js';
 import { current } from '../core/session.js';
 import { qrSvg } from '../core/qr.js';
 import { encodeJson } from '../core/b64.js';
@@ -80,10 +80,10 @@ export async function customerDetail(mobile) {
     </div>
     <section class="card"><h2>Badges</h2>${c.badges.map((b) => `<span class="pill">${esc(b.icon)} ${esc(b.name)} · ${fmtDate(b.unlocked_at)}</span> `).join('') || '<p class="muted small">None yet</p>'}</section>
     <section class="card table-wrap"><h2>Visits</h2><table><thead><tr><th>When</th><th>Points</th><th>By</th><th></th></tr></thead><tbody>
-      ${visits.map((v) => `<tr><td>${fmtDateTime(v.at)}</td><td>${v.points}</td><td>${esc(v.by)}</td><td>${v.voided ? `<span class="pill err">voided</span> <span class="small muted">${esc(v.voidReason)}</span>` : `<button class="ghost sm" data-void="${esc(v.id)}">Void</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No visits</td></tr>'}
+      ${visits.map((v) => `<tr><td>${fmtDateTime(v.at)}</td><td>${esc(v.points)}</td><td>${esc(v.by)}</td><td>${v.voided ? `<span class="pill err">voided</span> <span class="small muted">${esc(v.voidReason)}</span>` : `<button class="ghost sm" data-void="${esc(v.id)}">Void</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No visits</td></tr>'}
     </tbody></table></section>
     <section class="card table-wrap"><h2>Points history</h2><table><thead><tr><th>When</th><th>Change</th><th>Type</th><th>Reason</th><th>By</th></tr></thead><tbody>
-      ${ledger.map((l) => `<tr><td>${fmtDateTime(l.at)}</td><td class="${l.delta >= 0 ? 'plus' : 'minus'}">${l.delta > 0 ? '+' : ''}${l.delta}</td><td>${esc(l.kind)}</td><td>${esc(l.reason)}</td><td>${esc(l.by)}</td></tr>`).join('')}
+      ${ledger.map((l) => `<tr><td>${fmtDateTime(l.at)}</td><td class="${l.delta >= 0 ? 'plus' : 'minus'}">${l.delta > 0 ? '+' : ''}${esc(l.delta)}</td><td>${esc(l.kind)}</td><td>${esc(l.reason)}</td><td>${esc(l.by)}</td></tr>`).join('')}
     </tbody></table></section>`);
   const reload = () => customerDetail(mobile);
   onSubmit($('#edit'), async (d) => { await repo.updateCustomer(mobile, { name: String(d.name).trim().slice(0, 60) || c.name, status: d.blocked ? 'blocked' : 'active' }); toast('Saved'); reload(); });
@@ -168,7 +168,7 @@ async function wireOffers(s) {
       + (list.map((o) => {
         const state = !o.active ? ['Hidden', ''] : o.until && o.until < today ? ['Ended', ''] : ['Showing', 'ok'];
         return `<div class="offer-row">
-          ${o.image ? `<img src="${o.image}" alt="">` : '<div class="no-img">🎁</div>'}
+          ${safeImgSrc(o.image) ? `<img src="${safeImgSrc(o.image)}" alt="">` : '<div class="no-img">🎁</div>'}
           <div><b>${esc(o.title)}</b> <span class="pill ${state[1]}">${state[0]}</span>
             <div class="small muted">${esc(o.text)}</div>
             <div class="small muted">${o.until ? `Until ${fmtDate(o.until + 'T12:00:00')}` : 'No end date'} · added ${fmtDate(o.createdAt)}</div>
@@ -269,7 +269,7 @@ export async function signupQr() {
   const conn = await device.getConnection();
   const shared = !!conn?.enabled;
   const { of, ...cafe } = settingsRepo.publicInfo(s); // the offer changes; printed QRs don't carry it
-  const url = baseUrl() + '#/join/' + encodeJson({ cafe, conn: shared ? { u: conn.url, k: conn.key, st: s.signup_token } : null });
+  const url = customerUrl('#/join/' + encodeJson({ cafe, conn: shared ? { u: conn.url, k: conn.key, st: s.signup_token } : null }));
   $('#q').innerHTML = `
     <div class="grid2">
       <section class="card print-card center">

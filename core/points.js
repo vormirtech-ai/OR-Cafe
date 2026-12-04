@@ -12,7 +12,10 @@ export function wholeNumber(value, { min = Number.MIN_SAFE_INTEGER, max = Number
   return n;
 }
 
-export const sumDeltas = (entries) => entries.reduce((sum, e) => sum + e.delta, 0);
+// A synced record is data from another device: anything that isn't a whole number counts as 0,
+// so a tampered row can neither inject text into a page nor turn a balance into a string.
+export const safeInt = (v) => { const n = typeof v === 'number' ? v : Number(v); return Number.isSafeInteger(n) ? n : 0; };
+export const sumDeltas = (entries) => entries.reduce((sum, e) => sum + safeInt(e.delta), 0);
 
 // Integer ceiling division: Math.ceil(a / b) without trusting float division.
 export function ceilDiv(a, b) {

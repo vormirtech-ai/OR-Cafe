@@ -86,7 +86,7 @@ export async function setup() {
     say('<p class="small muted">Testing…</p>');
     const r = await connect.inspect(c);
     say(r.ok
-      ? `<div class="notice ok small">Connected. ${r.empty ? 'The shared database is empty: connecting will upload this cafe to it.' : `The shared database already has a cafe (${r.remoteRows} records).`}</div>`
+      ? `<div class="notice ok small">Connected. ${r.empty ? 'The shared database is empty: connecting will upload this cafe to it.' : `The shared database already has a cafe (${Number(r.remoteRows) || 0} records).`}</div>`
       : `<div class="notice err small"><b>${esc({ unreachable: "Can't reach it", wrong_key: 'Wrong key', missing_function: 'Setup SQL not run', missing_table: 'Setup SQL not run', wrong_url: 'Wrong URL' }[r.error.type] || 'Problem')}:</b> ${esc(r.error.message)}</div>`);
     if (!r.ok && ['missing_function', 'missing_table'].includes(r.error.type)) highlight('#copy-sql');
   };
@@ -104,7 +104,7 @@ export async function setup() {
       if (!f.ok) throw new Error(f.error.message);
     } else {
       if (r.localRows > 0) {
-        if (!confirm(`This device has ${r.localRows} record(s) of its own. Joining REPLACES them with the shared cafe's data.\n\nA backup of this device's data will download first. Continue?`)) return;
+        if (!confirm(`This device has ${Number(r.localRows) || 0} record(s) of its own. Joining REPLACES them with the shared cafe's data.\n\nA backup of this device's data will download first. Continue?`)) return;
         if (signedIn?.role === 'admin') { const b = await backup.makeBackup(); download(b.name.replace('backup', 'before-joining'), b.json); }
         else throw new Error('Sign in as this device\'s admin first so its data can be backed up before joining.');
       }

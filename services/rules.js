@@ -120,10 +120,16 @@ export function planExpire({ customers, ledgerByMobile, settings: s, now, by, de
   const at = new Date(now).toISOString();
   const writes = [];
   for (const c of customers) {
-    if (!expired(c.lastVisitAt || c.addedAt || c.createdAt, days, now)) continue;
-    const balance = pointsOf(ledgerByMobile.get(c.id) || []);
+    const lastActive = c.lastVisitAt || c.addedAt || c.createdAt;
+    if (!expired(lastActive, days, now)) continue;
+    // Same id on every admin device for the same inactive period: two phones expiring the same
+    // customer while offline produce ONE entry after syncing, not a double deduction.
+    const id = `exp-${c.id}-${String(lastActive).slice(0, 19)}`;
+    const ledger = ledgerByMobile.get(c.id) || [];
+    if (ledger.some((l) => l.id === id)) continue;
+    const balance = pointsOf(ledger);
     if (balance <= 0) continue;
-    writes.push({ store: 'ledger', record: { id: uid(8), mobile: c.id, at, delta: -balance, kind: 'expire', reason: `Points expired after ${days} days without a visit`, by } });
+    writes.push({ store: 'ledger', record: { id, mobile: c.id, at, delta: -balance, kind: 'expire', reason: `Points expired after ${days} days without a visit`, by } });
   }
   if (writes.length) writes.push({ store: 'audit', record: auditRecord(at, by, device, 'points.expire', { customers: writes.length }) });
   return { writes, result: { customers: writes.length - (writes.length ? 1 : 0) } };

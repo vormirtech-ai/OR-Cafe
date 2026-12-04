@@ -2,7 +2,7 @@
 // The counter screen is where staff live all day: one scan, one tap, a clear ✓ or ✕.
 
 import { esc, $, $$, onSubmit, toast, fmtDate } from '../core/dom.js';
-import { go, onLeave, baseUrl } from '../core/router.js';
+import { go, onLeave, customerUrl } from '../core/router.js';
 import { current } from '../core/session.js';
 import { qrSvg, parseCardQr } from '../core/qr.js';
 import { encodeJson } from '../core/b64.js';
@@ -53,7 +53,7 @@ export async function login(next = '#/admin') {
       <div class="field"><label for="p">PIN</label><input id="p" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></div>
       <div class="field"><button type="submit" class="big">Sign in</button></div>
     </form>
-    <p class="center small"><a href="#/">← Customer card</a> · <a href="#/admin/setup">Sharing setup</a></p>`, { staff: true });
+    <p class="center small"><a href="#/admin/setup">Sharing setup</a></p>`, { staff: true });
   (last ? $('#p') : $('#u')).focus();
   let fails = 0;
   onSubmit($('#login'), async (d) => {
@@ -121,7 +121,7 @@ export async function counter() {
     const c = await loyalty.summary(mobile);
     const p = c.progress;
     // Customers whose phone isn't linked to the shared database update their card by scanning this.
-    const updateQr = isLocalCard ? `<p class="small muted center">Ask the customer to scan this to update their card:</p><div class="qr-box center-box">${qrSvg(baseUrl() + '#/u/' + encodeJson(await loyalty.cardUpdate(mobile, cardId)))}</div>` : '';
+    const updateQr = isLocalCard ? `<p class="small muted center">Ask the customer to scan this to update their card:</p><div class="qr-box center-box">${qrSvg(customerUrl('#/u/' + encodeJson(await loyalty.cardUpdate(mobile, cardId))))}</div>` : '';
     result(`${banner}
       <div class="notice"><div class="row spread"><b>${esc(c.name)}</b><span class="small muted">${esc(mobile)}</span></div>
         <div class="small">${c.points} points · ${c.visits} visits${p.reward_threshold ? ` · ${p.reward_available ? `<b class="okc">${esc(p.reward_name)} ready</b>` : `${p.visits_to_reward} to ${esc(p.reward_name)}`}` : ''}</div></div>
