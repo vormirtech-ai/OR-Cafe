@@ -33,8 +33,8 @@ A digital stamp card for OR coffee. Customers scan **one QR code** in the cafe, 
 
 | Who | Link |
 |---|---|
-| **Customers** (sign-up QR, stamp card) | `https://vormirtech-ai.github.io/lldemo/` |
-| **Staff & admin** (counter, admin panel) | `https://vormirtech-ai.github.io/lldemo/staff.html` |
+| **Customers** (sign-up QR, stamp card) | `https://vormirtech-ai.github.io/OR-Cafe/` |
+| **Staff & admin** (counter, admin panel) | `https://vormirtech-ai.github.io/OR-Cafe/staff.html` |
 
 The customer page contains **no staff screens**: typing `#/admin` after the customer link just shows the customer home page. The staff page is not linked from anywhere customers see, and asks search engines not to index it. Its real protection is the username + PIN (checked by the database), because this repository is public and anyone could find the file name.
 
@@ -44,10 +44,10 @@ The customer page contains **no staff screens**: typing `#/admin` after the cust
 The site deploys from this repository by GitHub Actions on every push to `main`.
 1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**. You must change this once; the old "Deploy from a branch / docs" setting no longer applies.
 2. Push to `main` (or **Actions → Deploy to GitHub Pages → Run workflow**). The tests run first; if they pass, the site is published.
-3. The site is at **https://vormirtech-ai.github.io/lldemo/**
+3. The site is at **https://vormirtech-ai.github.io/OR-Cafe/**
 
 ### 2. Create the cafe on the counter phone
-Open `https://vormirtech-ai.github.io/lldemo/staff.html` on the phone or tablet that stays at the counter → **Start a new cafe** → cafe name, your name, a username, an admin PIN. Add it to the home screen.
+Open `https://vormirtech-ai.github.io/OR-Cafe/staff.html` on the phone or tablet that stays at the counter → **Start a new cafe** → cafe name, your name, a username, an admin PIN. Add it to the home screen.
 
 At this point everything works, but data is stored **on this device only** (the indicator at the top says so in amber).
 
